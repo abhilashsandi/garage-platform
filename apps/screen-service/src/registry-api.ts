@@ -79,7 +79,7 @@ export function registryApi(deps: Deps, registry: Registry, jwksUrl: string, log
     owns(req, String(req.params.key).split('.')[0]!);
     return registry.save(req.body.file, Number(req.body.baseVersion), actor(req), String(req.body.note ?? ''));
   }));
-  /** A screen's module is the part of its key before the first dot (vehicles.detail~manager is the vehicles module). */
+  /** A screen's module is the part of its key before the first dot (orders.detail~manager is the orders module). */
   const moduleOfKey = (req: Request) => String(req.params.key).split('.')[0]!;
   router.post('/screens/:key/publish', handle(async (req) => {
     owns(req, moduleOfKey(req));

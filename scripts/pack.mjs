@@ -1,6 +1,7 @@
 // Makes the package files a team repo keeps under vendor/, and puts them there.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,6 +17,25 @@ const targets = [
 const build = spawnSync('npx', ['-y', 'pnpm@12.26.0', '--filter', '@garage/screen-schema', '--filter', '@garage/subgraph-kit', '--filter', '@garage/cli', 'run', 'build'], { cwd: root, stdio: 'inherit', shell: true });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
+/** npm checks each vendored file against the hash in package-lock.json, so a repacked file needs its hash updated there. */
+function refreshLock(target) {
+  const lockPath = join(target, 'package-lock.json');
+  if (!existsSync(lockPath)) return;
+  const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  let changed = false;
+  for (const entry of Object.values(lock.packages ?? {})) {
+    const m = typeof entry.resolved === 'string' ? /^file:vendor\/(.+\.tgz)$/.exec(entry.resolved) : null;
+    const file = m && join(target, 'vendor', m[1]);
+    if (!file || !existsSync(file)) continue;
+    const integrity = `sha512-${createHash('sha512').update(readFileSync(file)).digest('base64')}`;
+    if (entry.integrity !== integrity) {
+      entry.integrity = integrity;
+      changed = true;
+    }
+  }
+  if (changed) writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+}
+
 for (const target of targets) {
   const vendor = join(target, 'vendor');
   mkdirSync(vendor, { recursive: true });
@@ -24,5 +44,6 @@ for (const target of targets) {
     const r = spawnSync('npx', ['-y', 'pnpm@12.26.0', 'pack', '--pack-destination', vendor], { cwd: join(root, 'packages', pkg), stdio: 'inherit', shell: true });
     if (r.status !== 0) process.exit(r.status ?? 1);
   }
+  refreshLock(target);
   console.log(`packages written to ${vendor}`);
 }
