@@ -1,0 +1,346 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Garage architecture",
+    "output": "architecture-diagram.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1200,
+      580
+    ],
+    "views": [
+      {
+        "id": "page",
+        "label": "When a page opens",
+        "focus": [
+          "apps",
+          "gateway",
+          "screens",
+          "registry",
+          "flags",
+          "vgraph",
+          "ugraph",
+          "vsvc",
+          "usvc"
+        ],
+        "note": "The app asks the gateway for a screen. The screen service runs the screen's own query back through the gateway."
+      },
+      {
+        "id": "publish",
+        "label": "When a team publishes",
+        "focus": [
+          "vgraph",
+          "ugraph",
+          "screens",
+          "registry",
+          "gateway"
+        ],
+        "note": "A team's command sends its schema and screens to the screen service. The gateway then loads the new combined schema."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "apps",
+      "type": "frontend",
+      "label": "Web, Studio, Phone",
+      "sublabel": "Next.js, Expo",
+      "pos": [
+        390,
+        60
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "flags",
+      "type": "backend",
+      "label": "Flags",
+      "sublabel": "OpenFeature, OFREP :5420",
+      "pos": [
+        690,
+        60
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "identity",
+      "type": "security",
+      "label": "Sign-in stub",
+      "sublabel": "tokens, /exchange :5430",
+      "pos": [
+        70,
+        180
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "gateway",
+      "type": "cloud",
+      "label": "Hive Gateway",
+      "sublabel": "token, limits, joins :5400",
+      "pos": [
+        390,
+        180
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "screens",
+      "type": "backend",
+      "label": "Screen service",
+      "sublabel": "subgraph + registry API :5410",
+      "pos": [
+        690,
+        180
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "registry",
+      "type": "database",
+      "label": "Registry",
+      "sublabel": "DynamoDB :5440",
+      "pos": [
+        990,
+        180
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "vgraph",
+      "type": "backend",
+      "label": "vehicles-graph",
+      "sublabel": "Apollo on Express :5500",
+      "pos": [
+        70,
+        330
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "ugraph",
+      "type": "backend",
+      "label": "upkeep-graph",
+      "sublabel": "adds recalls :5600",
+      "pos": [
+        390,
+        330
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "vsvc",
+      "type": "database",
+      "label": "vehicles-service",
+      "sublabel": "rules + DynamoDB :5510",
+      "pos": [
+        70,
+        450
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "usvc",
+      "type": "database",
+      "label": "upkeep-service",
+      "sublabel": "rules + DynamoDB :5610",
+      "pos": [
+        390,
+        450
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "nhtsa",
+      "type": "external",
+      "label": "NHTSA",
+      "sublabel": "VINs, safety recalls",
+      "pos": [
+        690,
+        450
+      ],
+      "size": [
+        180,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "garage-platform",
+      "wraps": [
+        "apps",
+        "flags",
+        "identity",
+        "gateway",
+        "screens",
+        "registry"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "garage-vehicles",
+      "wraps": [
+        "vgraph",
+        "vsvc"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "garage-upkeep",
+      "wraps": [
+        "ugraph",
+        "usvc"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "app-gateway",
+      "from": "apps",
+      "to": "gateway",
+      "label": "screen + token",
+      "variant": "emphasis",
+      "labelAt": [
+        480,
+        148
+      ]
+    },
+    {
+      "id": "gateway-identity",
+      "from": "gateway",
+      "to": "identity",
+      "label": "keys, token swap",
+      "variant": "security"
+    },
+    {
+      "id": "gateway-screens",
+      "from": "gateway",
+      "to": "screens",
+      "label": "screen, runAction",
+      "labelDy": -12
+    },
+    {
+      "id": "screens-gateway",
+      "from": "screens",
+      "to": "gateway",
+      "label": "stored query",
+      "labelDy": 24
+    },
+    {
+      "id": "screens-registry",
+      "from": "screens",
+      "to": "registry",
+      "label": "versions"
+    },
+    {
+      "id": "screens-flags",
+      "from": "screens",
+      "to": "flags",
+      "label": "flag on?",
+      "variant": "dashed",
+      "labelAt": [
+        780,
+        148
+      ]
+    },
+    {
+      "id": "gateway-vgraph",
+      "from": "gateway",
+      "to": "vgraph",
+      "label": "token for this subgraph",
+      "labelAt": [
+        160,
+        285
+      ]
+    },
+    {
+      "id": "gateway-ugraph",
+      "from": "gateway",
+      "to": "ugraph",
+      "label": "token for this subgraph",
+      "labelAt": [
+        480,
+        285
+      ]
+    },
+    {
+      "id": "vgraph-vsvc",
+      "from": "vgraph",
+      "to": "vsvc",
+      "label": "secret + business",
+      "labelAt": [
+        160,
+        420
+      ]
+    },
+    {
+      "id": "ugraph-usvc",
+      "from": "ugraph",
+      "to": "usvc",
+      "label": "secret + business",
+      "labelAt": [
+        480,
+        420
+      ]
+    },
+    {
+      "id": "vsvc-nhtsa",
+      "from": "vsvc",
+      "to": "nhtsa",
+      "label": "decode a VIN",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "bottom",
+      "via": [
+        [
+          160,
+          540
+        ],
+        [
+          780,
+          540
+        ]
+      ]
+    },
+    {
+      "id": "usvc-nhtsa",
+      "from": "usvc",
+      "to": "nhtsa",
+      "label": "recalls",
+      "variant": "dashed"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ Start with **getting started**, then **create a new layout**.
 | --- | --- |
 | [Getting started](getting-started.md) | The first time: run it, sign in as each person |
 | [Create a new layout, end to end](new-layout-end-to-end.md) | You want a new page, from code or the studio |
+| [Architecture diagram (interactive)](architecture-diagram.html) | Open in a browser: pan, zoom, search, follow "when a page opens" and "when a team publishes" as guided views. Made from `architecture-diagram.json` with the archify skill; edit the JSON and deliver again to change it |
 | [Architecture map](architecture-map.html) | Open in a browser: the three repos, every container and how a page and a publish travel through them |
 | [How it works (illustrated)](how-it-works.html) | Open in a browser: animated request walk-through, versions, people |
 | [Architecture](architecture.md) | How the parts fit; who owns what |
