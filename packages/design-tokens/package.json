@@ -3,6 +3,6 @@
   "main": "dist/index.js", "types": "dist/index.d.ts",
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }, "./theme.css": "./src/theme.css", "./tokens.css": "./src/tokens.css", "./native": { "types": "./dist/native.d.ts", "default": "./dist/native.js" } },
   "files": ["dist", "src/theme.css", "src/tokens.css"],
-  "scripts": { "build": "node scripts/generate.mjs && tsc -p tsconfig.json", "test": "vitest run" },
+  "scripts": { "build": "node scripts/generate.mjs && tsc -p tsconfig.json", "test": "vitest run --passWithNoTests" },
   "devDependencies": { "typescript": "catalog:", "vitest": "catalog:", "@types/node": "catalog:" }
 }

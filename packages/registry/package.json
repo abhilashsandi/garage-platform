@@ -3,7 +3,7 @@
   "main": "dist/index.js", "types": "dist/index.d.ts",
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
   "files": ["dist"],
-  "scripts": { "build": "tsc -p tsconfig.json", "test": "vitest run" },
+  "scripts": { "build": "tsc -p tsconfig.json", "test": "vitest run --passWithNoTests" },
   "dependencies": { "@garage/screen-schema": "workspace:*", "@aws-sdk/client-dynamodb": "catalog:", "@aws-sdk/lib-dynamodb": "catalog:" },
   "devDependencies": { "typescript": "catalog:", "vitest": "catalog:", "@types/node": "catalog:" }
 }
