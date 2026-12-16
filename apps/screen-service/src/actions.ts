@@ -29,6 +29,7 @@ export async function runAction(deps: Deps, input: RunActionInput, who: Who, cli
   const isOn = deps.flags.forRequest(who.principal);
   const profile = await profileFor(deps.registry, client.app);
   if (!(await moduleOn(profile, moduleOf(input.screen), who.principal.tenant, isOn))) throw fail('That page is not available.', 'NOT_FOUND');
+  if (record.file.flag && !(await isOn(record.file.flag))) throw fail('That page is not available.', 'NOT_FOUND');
   const action = record.file.actions?.[input.action];
   if (!action) throw fail(`There is no action "${input.action}" on this page.`, 'NOT_FOUND');
   const needs = action.permission ?? record.file.permission;
@@ -91,12 +92,16 @@ export async function navigationFor(deps: Deps, who: Who, client: ClientCtx) {
       // A screen with nothing live is not in the menu.
       const meta = await deps.registry.meta(nav.screen);
       if (!meta || (meta.liveVersion === 0 && !meta.rolling)) continue;
+      // A screen behind a flag is in the menu only while the flag is on.
+      const live = meta.liveVersion > 0 ? await deps.registry.version(nav.screen, meta.liveVersion) : undefined;
+      if (live?.file.flag && !(await isOn(live.file.flag))) continue;
       items.push({ label: nav.label, screen: nav.screen });
     }
     // Pages made in the studio carry their own menu entry.
     for (const meta of await deps.registry.list()) {
       if (moduleOf(meta.key) !== entry.id || meta.liveVersion === 0 || meta.key.includes('~') || module.nav.some((n) => n.screen === meta.key)) continue;
       const live = await deps.registry.version(meta.key, meta.liveVersion);
+      if (live?.file.flag && !(await isOn(live.file.flag))) continue;
       if (live?.file.nav && has(live.file.nav.permission) && !items.some((i) => i.screen === meta.key)) items.push({ label: live.file.nav.label, screen: meta.key });
     }
   }

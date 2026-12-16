@@ -7,7 +7,8 @@
   "scripts": {
     "setup": "npx -y pnpm@12.26.0 install && npm run build",
     "build": "node scripts/build.mjs",
-    "check": "node scripts/no-business.mjs && node scripts/build.mjs && npx -y pnpm@12.26.0 -r --no-bail run test",
+    "check": "node scripts/no-business.mjs && node scripts/build.mjs && node scripts/lint-boundaries.mjs && npx -y pnpm@12.26.0 -r --no-bail run test",
+    "lint": "node scripts/lint-boundaries.mjs",
     "test": "npx -y pnpm@12.26.0 -r --no-bail run test",
     "doctor": "node scripts/doctor.mjs",
     "tokens:update": "node packages/design-tokens/scripts/generate.mjs",

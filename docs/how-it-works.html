@@ -48,8 +48,9 @@ svg .life{stroke:var(--line);stroke-dasharray:4 4}
 svg .ac{fill:var(--acc)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 28px}
 .steps{list-style:none;padding:0;margin:20px 0;display:grid;gap:10px;max-width:860px;counter-reset:s}
-.steps li{counter-increment:s;display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:start}
-.steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--accbg);color:var(--acc);font-weight:700;font-size:15px}
+/* Text, <b> and <code> inside one step are separate children, so a grid would split them into cells. A padded block keeps them together. */
+.steps li{counter-increment:s;position:relative;padding:3px 0 0 48px;min-height:32px;overflow-wrap:anywhere}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--accbg);color:var(--acc);font-weight:700;font-size:15px}
 .tw{overflow-x:auto;margin:16px 0}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid var(--line)}

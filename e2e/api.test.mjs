@@ -254,6 +254,87 @@ describe('the platform', () => {
     assert.equal(r.status, 411);
   });
 
+  it('moves a driver between vehicles, one vehicle for each driver, and puts everything back', async () => {
+    const ASSIGN = 'mutation($input: AssignDriverInput!) { assignDriver(input: $input) { vehicle { id driver { id } } problems { field message } } }';
+    const RELEASE = 'mutation($input: ReleaseDriverInput!) { releaseDriver(input: $input) { vehicle { id driver { id } } problems { field message } } }';
+    const look = async (id) => (await gql('dana', 'query($id: ID!) { vehicle(id: $id) { version driver { id } } }', { id })).body.data.vehicle;
+    const result = (r, key) => r.body.data[key];
+    const v2 = await look('v2');
+    const v3 = await look('v3');
+    assert.equal(v2.driver?.id, 'd2');
+    assert.equal(v3.driver, null);
+    try {
+      const busy = result(await gql('dana', ASSIGN, { input: { vehicleId: 'v3', driverId: 'd1' } }), 'assignDriver');
+      assert.equal(busy.problems[0].field, 'driverId');
+      assert.match(busy.problems[0].message, /already has a vehicle/);
+
+      assert.equal(result(await gql('dana', RELEASE, { input: { id: 'v2', expectedVersion: v2.version } }), 'releaseDriver').vehicle.driver, null);
+      const moved = result(await gql('dana', ASSIGN, { input: { vehicleId: 'v3', driverId: 'd2', expectedVersion: v3.version } }), 'assignDriver');
+      assert.equal(moved.vehicle.driver.id, 'd2');
+
+      const stale = result(await gql('dana', ASSIGN, { input: { vehicleId: 'v3', driverId: 'd2', expectedVersion: v3.version } }), 'assignDriver');
+      assert.match(stale.problems[0].message, /Someone changed this/);
+    } finally {
+      const now3 = await look('v3');
+      if (now3.driver) await gql('dana', RELEASE, { input: { id: 'v3', expectedVersion: now3.version } });
+      const now2 = await look('v2');
+      if (!now2.driver) await gql('dana', ASSIGN, { input: { vehicleId: 'v2', driverId: 'd2', expectedVersion: now2.version } });
+    }
+    assert.equal((await look('v2')).driver?.id, 'd2', 'the driver is back where they were');
+    const lee = await gql('lee', ASSIGN, { input: { vehicleId: 'v3', driverId: 'd2' } });
+    assert.equal(lee.body.errors?.[0]?.extensions?.code, 'FORBIDDEN');
+  });
+
+  it('shows the booking page only while its flag is on, and books a weekday', async () => {
+    const ORIGIN = 'http://127.0.0.1:5420';
+    const form = { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN };
+    const setFlag = async (value) => {
+      const signIn = await fetch(`${ORIGIN}/sign-in`, { method: 'POST', redirect: 'manual', headers: form, body: 'person=uma' });
+      const cookie = signIn.headers.get('set-cookie').split(';')[0];
+      const r = await fetch(`${ORIGIN}/set`, { method: 'POST', redirect: 'manual', headers: { ...form, cookie }, body: `key=upkeep-online-booking&value=${value}` });
+      assert.equal(r.status, 302);
+    };
+    const menu = async () => (await gql('dana', 'query($c: ClientContext!) { navigation(ctx: $c) { items { screen } } }', { c: ctx })).body.data.navigation.items.map((i) => i.screen);
+    const until = async (check) => {
+      for (let i = 0; i < 20; i += 1) {
+        if (await check()) return true;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return false;
+    };
+    await setFlag('default');
+    assert.ok(await until(async () => !(await menu()).includes('upkeep.booking')), 'not in the menu while the flag is off');
+    assert.equal((await screen('dana', 'upkeep.booking', { vehicleId: 'v1' })).error?.extensions?.code, 'NOT_FOUND');
+    await setFlag('on');
+    try {
+      assert.ok(await until(async () => (await menu()).includes('upkeep.booking')), 'in the menu once the flag is on');
+      const page = await screen('dana', 'upkeep.booking', { vehicleId: 'v1' });
+      assert.ok(page.screen, 'the page opens');
+      const day = new Date();
+      day.setUTCDate(day.getUTCDate() + 20 + Math.floor(Math.random() * 30));
+      while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
+      const book = (when) => gql('dana', ACTION, { input: { screen: 'upkeep.booking', version: page.screen.version, action: 'book', input: { vehicleId: 'v1', title: 'Oil change', preferredDay: when, booking: true }, key: `book-${Date.now()}-${Math.random()}` }, ctx });
+      const weekend = new Date(day);
+      while (weekend.getUTCDay() !== 6) weekend.setUTCDate(weekend.getUTCDate() + 1);
+      const refused = (await book(weekend.toISOString().slice(0, 10))).body.data.runAction;
+      assert.equal(refused.ok, false);
+      assert.equal(refused.fieldProblems[0].field, 'preferredDay');
+      assert.match(refused.fieldProblems[0].message, /Monday to Friday/);
+      assert.equal((await book(day.toISOString().slice(0, 10))).body.data.runAction.ok, true);
+    } finally {
+      await setFlag('default');
+    }
+  });
+
+  it('tells the studio which param a preview is missing, and how to give it', async () => {
+    const detail = await reg('sam', 'GET', '/screens/drivers.detail');
+    const asToken = await signIn('dana');
+    const r = await reg('sam', 'POST', '/preview', { file: detail.body.versions[0].file, asToken, params: {} });
+    assert.equal(r.status, 422);
+    assert.match(r.body.message, /needs "id"/);
+    assert.match(r.body.message, /Params box/);
+  });
+
   it('serves the website and the studio, and signs in', async () => {
     for (const url of ['http://127.0.0.1:5200/sign-in', 'http://127.0.0.1:5300/sign-in', 'http://localhost:5200/sign-in', 'http://127.0.0.1:5420/']) assert.equal((await fetch(url)).status, 200, url);
   });

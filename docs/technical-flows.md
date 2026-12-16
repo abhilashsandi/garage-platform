@@ -17,6 +17,8 @@ Every payload here was captured from the stack running in Docker (long values ar
 | 11 | [Rollouts](#11-rollouts) | Registry, screen service |
 | 12 | [Flags](#12-flags) | Screen service, flag service |
 | 13 | [Where the data lives](#13-where-the-data-lives) | Registry and team databases |
+| 14 | [Assigning a driver](#14-assigning-a-driver) | A change that touches two records, with a stale-version and a busy-driver answer |
+| 15 | [A screen behind a flag](#15-a-screen-behind-a-flag) | `upkeep.booking`: not found, not in the menu, refused, until the flag is on |
 
 ---
 
@@ -510,3 +512,46 @@ A vehicle, as stored by the vehicles team:
 A business's data is one partition, so one query reads a business's vehicles and can never return another's. Nobody but a team's own service touches its database; other teams go through its graph.
 
 See also: [the containers](containers.md), [versions and rollout](versions-and-rollout.md), [profiles and flags](profiles-and-flags.md), [the studio](studio.md), [the phone app](mobile.md).
+
+## 14. Assigning a driver
+
+Dana opens a vehicle, presses **Assign a driver**, and the app asks for `vehicles.assign` with `id=v3`. The screen's own query lists the business's drivers with aliases, so the Select gets `{ value, label }` rows without a team writing a special field:
+
+```graphql
+query ($id: ID!) { vehicle(id: $id) { id version name driver { id name } } drivers(first: 50) { rows { value: id label: name } } }
+```
+
+```json
+{ "vehicle": { "version": 3, "name": "2003 Honda Accord" },
+  "drivers": { "rows": [ { "value": "d1", "label": "Lee Carter" }, { "value": "d2", "label": "Robin Park" } ] } }
+```
+
+The form starts with `vehicleId` from the page's params and `expectedVersion` from `/vehicle/version`, so what it sends is the vehicle, the version Dana saw and the chosen driver. `runAction(screen: "vehicles.assign", action: "assign", input: { vehicleId: "v3", expectedVersion: 3, driverId: "d1" })` runs the stored mutation `assignDriver(input: AssignDriverInput!)` as Dana. The vehicles subgraph needs `vehicles:write` and `drivers:read`, then calls `POST /vehicles/v3/assign` on its own service, which changes the vehicle, the driver, and the driver who had the vehicle before **in one DynamoDB transaction**. Lee already has a vehicle, so the answer is:
+
+```json
+{ "ok": false, "message": "Fix the problems below.",
+  "fieldProblems": [ { "field": "driverId", "message": "Lee Carter already has a vehicle. Take them out of it first." } ],
+  "navigate": null, "refresh": false }
+```
+
+A stale `expectedVersion` answers `Someone changed this. Load it again.`, a driver of another business answers `We could not find that driver.`, and a driver (no `vehicles:write`) gets `FORBIDDEN`. On success the action's `then` navigates back to `vehicles.detail` with the vehicle's id and shows "Driver assigned". **Take the driver out** on the detail page is a second form that runs `releaseDriver` with the same version rule.
+
+## 15. A screen behind a flag
+
+`upkeep.booking` has `"flag": "upkeep-online-booking"` at the top of its file. With the flag off (nobody has set it):
+
+```text
+screen(id: "upkeep.booking")  →  errors[0].extensions.code = "NOT_FOUND"   ("There is no screen "upkeep.booking".")
+navigation                    →  no "Book a day" entry
+runAction on it               →  NOT_FOUND ("That page is not available.")
+```
+
+A team member turns the flag on in the flag page (it is listed in `module.json`, so only the upkeep team may). The screen service asks the flag service through OFREP on each request, so the page appears in the menu on the next call. Booking sends `requestService(input: { vehicleId, title, preferredDay, booking: true })` after the action's `check` (is this vehicle the business's?). The upkeep service then applies the booking rules: a real date, from tomorrow to 60 days ahead, Monday to Friday, at most three bookings a day for a business. A refusal comes back per field:
+
+```json
+{ "ok": false, "message": "Fix the problems below.",
+  "fieldProblems": [ { "field": "preferredDay", "message": "We book Monday to Friday." } ], "navigate": null, "refresh": false }
+```
+
+A booking is stored with `status: "scheduled"` and `scheduledFor: "<day>"`; the same mutation without `booking: true` stays a plain request.
+

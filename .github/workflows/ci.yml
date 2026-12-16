@@ -32,6 +32,9 @@ jobs:
         run: |
           npx -y pnpm@12.26.0 install --frozen-lockfile --filter '!@garage/mobile' --filter '!@garage/components-native'
           node scripts/build.mjs
+      - name: Boundaries hold (who imports whom, tokens only)
+        working-directory: garage-platform
+        run: node scripts/lint-boundaries.mjs
       - name: Unit tests, the registry also against DynamoDB Local
         working-directory: garage-platform
         env: { DYNAMODB_ENDPOINT: 'http://127.0.0.1:8000', AWS_REGION: us-east-1, AWS_ACCESS_KEY_ID: local, AWS_SECRET_ACCESS_KEY: local }

@@ -204,6 +204,8 @@ export async function buildScreen(deps: Deps, id: string, rawParams: Record<stri
   }
   if (!picked) throw tooOld ? code('Update the app to see this page.', 'UPDATE_REQUIRED') : code(`There is no screen "${id}".`, 'NOT_FOUND');
   const record = picked.version;
+  // A screen behind a flag does not exist for anyone the flag is off for.
+  if (record.file.flag && !on.has(record.file.flag)) throw code(`There is no screen "${id}".`, 'NOT_FOUND');
   if (record.file.permission && !who.principal.permissions.includes(record.file.permission)) {
     throw code("You can't open this page.", 'FORBIDDEN', { needs: record.file.permission });
   }

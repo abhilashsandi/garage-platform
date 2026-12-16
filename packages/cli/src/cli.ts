@@ -160,6 +160,15 @@ async function main() {
     return;
   }
 
+  if (command === 'lint') {
+    // Who may import whom in this team repo. No platform needed.
+    const { lint, teamRules } = await import('./lint.js');
+    const found = lint(process.cwd(), teamRules(process.cwd()));
+    for (const f of found) console.error(`✗ ${f.file}:${f.line}  ${f.message}  (${f.rule})`);
+    if (found.length > 0) return fail(`${found.length} boundary problem${found.length === 1 ? '' : 's'}.`);
+    return say('✓ This repo keeps to its boundaries: its graph and service apart, its modules apart, and nothing taken from outside the repo or from other parts of the platform.');
+  }
+
   if (command === 'pull') {
     const id = args[1];
     if (!id) return fail('Say which screen: garage pull orders.detail');
@@ -176,7 +185,7 @@ async function main() {
     return say(`✓ wrote version ${live.version} to ${target}`);
   }
 
-  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage pull <screen>       write the live version back to the file');
+  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage lint                check who imports whom in this repo (graph and service apart, modules apart)\ngarage pull <screen>       write the live version back to the file');
   process.exit(command ? 1 : 0);
 }
 

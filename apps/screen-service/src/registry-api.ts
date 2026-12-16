@@ -2,7 +2,7 @@ import express, { type Request, type Response } from 'express';
 import { checkScreenFile, ModuleFile, type ModuleFile as ModuleFileT, ProfileFile, checkModuleFile, registryKey, ScreenFile, checkTeamComponents, type TeamComponent } from '@garage/screen-schema';
 import { hashOf, mayPublish, RegistryError, type Actor, type Registry } from '@garage/registry';
 import { tokenVerifier, type Principal } from '@garage/subgraph-kit';
-import { parse, validate } from 'graphql';
+import { GraphQLError, parse, validate } from 'graphql';
 import { breakingChanges, usesOverride } from './schema-rules.js';
 import { checkContextFor, fillScreen, type Deps } from './build.js';
 import type { Logger } from 'pino';
@@ -41,6 +41,8 @@ export function registryApi(deps: Deps, registry: Registry, jwksUrl: string, log
         const status = { CONFLICT: 409, NOT_FOUND: 404, INVALID: 422, FORBIDDEN: 403 }[error.code];
         return void res.status(status).json({ code: error.code, message: error.message, problems: error.problems });
       }
+      // A screen that cannot be filled (a missing param, no access, the data is not available) says why, so the studio can show it.
+      if (error instanceof GraphQLError && error.extensions?.code) return void res.status(422).json({ code: String(error.extensions.code), message: error.message, problems: [] });
       log.error({ error: error instanceof Error ? error.message : String(error) }, 'registry call failed');
       res.status(500).json({ message: 'Something went wrong.' });
     }
@@ -134,7 +136,13 @@ export function registryApi(deps: Deps, registry: Registry, jwksUrl: string, log
     if (!target) throw new RegistryError('INVALID', 'Choose a person to preview as.');
     const isOn = deps.flags.forRequest(target);
     const client = { app: String(req.body?.app ?? 'garage-web'), platform: String(req.body?.platform ?? 'web'), rendererVersion: String(req.body?.rendererVersion ?? '1.1.0') };
-    return fillScreen(deps, { file: file.data, version: 0, hash: 'preview', minRenderer: '' }, { principal: target, token: asToken, requestId: `preview-${Date.now()}` }, client, req.body?.params, isOn, { preview: true });
+    try {
+      return await fillScreen(deps, { file: file.data, version: 0, hash: 'preview', minRenderer: '' }, { principal: target, token: asToken, requestId: `preview-${Date.now()}` }, client, req.body?.params, isOn, { preview: true });
+    } catch (error) {
+      // The studio's person is choosing params by hand, so a missing one is told with how to give it.
+      if (error instanceof GraphQLError && error.extensions?.code === 'BAD_PARAMS') throw new GraphQLError(`${error.message} Type it in the Params box, for example id=d1.`, { extensions: error.extensions });
+      throw error;
+    }
   }));
 
   // ---- documents ----

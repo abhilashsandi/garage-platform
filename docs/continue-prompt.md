@@ -92,6 +92,8 @@ Two line-by-line reviews by a second model (against the spec, then against the f
 | Registry take-down, save, retire and delete could race | Every one checks that the screen did not change since it was read; the second is told `CONFLICT`. Documents (graph, module) retry on a clash. A screen with more than 97 versions cannot be deleted in one step and says so | `packages/registry` |
 | Retiring a vehicle did not name the version | The form starts `expectedVersion` from the data; data that only the starting state reads is kept | `vehicles.detail~manager.json`, `build.ts` |
 | The studio did not warn before leaving with unsaved text | `beforeunload` | `apps/studio/src/Editor.tsx` |
+| `upkeep.booking`, `assignDriver` and the boundary lint were missing | `upkeep.booking` is a whole screen behind the flag `upkeep-online-booking` (a screen can now carry a `flag`; weekdays only, from tomorrow to 60 days, three a day). `assignDriver` (and `releaseDriver`) moves a driver in one transaction. `npm run lint` in the platform and `garage lint` in a team repo check who imports whom, and that only design tokens are used | `packages/cli/src/lint.ts`, `scripts/lint-boundaries.mjs`, `garage-vehicles/service/src/db.ts`, `garage-upkeep/screens/upkeep.booking.json` |
+| A preview with a missing param said "Something went wrong" | A screen that cannot be filled now says why (`This page needs "id". Type it in the Params box, for example id=d1.`) | `registry-api.ts` |
 | `garage publish --rollout N` was missing | Sends each changed screen file (also one that is already a saved draft) to N% of people | `packages/cli`, `registry-api.ts` |
 | The team repos had no tests, and tests could call NHTSA | `npm test` in each, against their own database with the recorded answers; CI starts DynamoDB Local; the platform's CI says out loud when it could not run the stack test | team repos, `.github/workflows` |
 
@@ -104,7 +106,7 @@ Two line-by-line reviews by a second model (against the spec, then against the f
 | `TRUST_PROXY_HOPS` must match the load balancer, and the gateway must be reachable only through it | Otherwise the address in the limiter can be written by the caller |
 | One screen load spends two or three of a person's rate-limit units (the screen service's own calls count) | Raise `RATE_LIMIT` or exempt the screen service when load testing |
 | The platform's CI skips the stack test unless the secret `TEAM_REPOS_TOKEN` exists | The unit tests run, the API and browser tests do not |
-| Not built from the spec: the `upkeep.booking` screen, `assignDriver`, a `sample` module, module-boundary lint, OpenAPI files, OpenTelemetry tracing, token renewal while the app is in use | Listed in the spec |
+| Not built from the spec: a `sample` module for the platform's own tests, OpenAPI files, OpenTelemetry tracing, token renewal while the app is in use | Listed in the spec |
 | From weather-sdui, not carried over: ESLint module-boundary rules, the page-weight budget and screenshot tests, address tests for every app, a fake for the outside API, a personas test, studio undo | Useful hardening |
 | Never run: a Mac, the iOS simulator, the Android emulator, a real phone, GitHub CI on a fresh clone with the token | The docs say what to run |
 

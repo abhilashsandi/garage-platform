@@ -28,7 +28,7 @@ const put = (path, content) => {
 
 put('package.json', {
   name: `garage-${name}`, version: '0.1.0', private: true, type: 'module',
-  scripts: { build: 'tsc -p tsconfig.json', check: 'tsc -p tsconfig.json --noEmit && garage check', 'publish:local': 'garage publish', 'platform:update': `node ../garage-platform/scripts/pack.mjs ${name}`, 'page:new': 'node scripts/page-new.mjs', 'docker:dev': 'node ../garage-platform/scripts/docker.mjs dev' },
+  scripts: { build: 'tsc -p tsconfig.json', check: 'tsc -p tsconfig.json --noEmit && garage lint && garage check', 'publish:local': 'garage publish', 'platform:update': `node ../garage-platform/scripts/pack.mjs ${name}`, 'page:new': 'node scripts/page-new.mjs', 'docker:dev': 'node ../garage-platform/scripts/docker.mjs dev' },
   dependencies: { '@garage/subgraph-kit': 'file:vendor/garage-subgraph-kit-0.1.0.tgz', '@garage/screen-schema': 'file:vendor/garage-screen-schema-0.1.0.tgz', '@garage/cli': 'file:vendor/garage-cli-0.1.0.tgz', express: '^5.1.0', graphql: '^17.0.0', pino: '^9.9.0' },
   overrides: { '@garage/screen-schema': 'file:vendor/garage-screen-schema-0.1.0.tgz' },
   devDependencies: { typescript: '^5.9.3', tsx: '^4.20.0', '@types/node': '^24.0.0', '@types/express': '^5.0.0' },

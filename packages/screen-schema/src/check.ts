@@ -78,6 +78,8 @@ export function checkScreenFile(input: unknown, ctx: CheckContext = {}): string[
 
   const table = componentTable(ctx.teamComponents);
   const parents = new Map<string, string>();
+  if (file.flag && ctx.knownFlags && !ctx.knownFlags.has(file.flag)) say('flag', `"${file.flag}" is not listed in any module.json`);
+  if (file.flag && ctx.module && !ctx.module.flags.includes(file.flag)) say('flag', `"${file.flag}" is not listed in this module's module.json`);
   for (const [id, element] of Object.entries(elements)) {
     for (const problem of propProblems(element.type, element.props, ctx.teamComponents)) say(`layout.elements.${id}.props`, problem);
     if (element.children && !table[element.type]?.container) say(`layout.elements.${id}`, `${element.type} cannot have children`);

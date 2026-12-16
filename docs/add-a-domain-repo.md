@@ -62,3 +62,19 @@ The gateway gives your subgraph a token made for it alone (`garage:<name>`, two 
 ## A driver sees their own vehicle only
 
 If a role should see only what is theirs, filter in your subgraph, not in the screen: see `ownOnly` in `garage-vehicles/graph/src/server.ts` (list, lookup by id and entity reference all use it). A screen can hide a button; only the subgraph can stop a person asking for the data.
+
+## Boundaries: `garage lint`
+
+`npm run check` in a team repo runs `garage lint` before the screen checks. It reads every source file and refuses:
+
+- **The graph importing the service, or the service importing the graph.** They meet over HTTP only; that is what keeps the team's database private to its service.
+- **A relative import that leaves the repository** (`../../garage-platform/...`). Shared code comes from a platform package.
+- **A platform package a team may not use.** A team takes `@garage/subgraph-kit`, `@garage/screen-schema`, `@garage/design-tokens` and `@garage/cli`, and nothing else.
+- **One module importing another** when a repo keeps its modules in `modules/<id>/` folders. Modules meet in the graph, not in code.
+
+The platform has the same idea for itself in `npm run lint` (`scripts/lint-boundaries.mjs`, part of `npm run check` and CI): apps do not import apps, packages do not import apps, the packages that run on a server import no UI library, the web components and the phone components stay apart, and the web code uses only design tokens (a bracket value such as `p-[13px]` or Tailwind's own `bg-red-500` is refused). The engine is `packages/cli/src/lint.ts`, with tests that break each rule on purpose.
+
+## Changing who has what: `assignDriver`
+
+`garage-vehicles` shows a change that touches two records and must not half-happen. A driver has one vehicle, so `assignDriver` writes the vehicle, the driver, and the driver who had the vehicle before in **one DynamoDB transaction** with conditions (the vehicle's version, and "this driver is free"). A driver who already has a vehicle is refused with the name, a stale version says "Someone changed this", and a second business's driver is not found. See `assignDriver` in `service/src/db.ts` and its tests.
+

@@ -59,6 +59,8 @@ export const ScreenFile = z.strictObject({
   variant: Variant.optional(),
   title: z.string().min(1).max(60),
   permission: Permission.optional(),
+  /** The whole screen exists only while this flag is on: for everyone else it is not found, and it is not in the menu. */
+  flag: FlagName.optional(),
   params: z.record(z.string().regex(/^[a-z][A-Za-z0-9]*$/), ParamDef).optional(),
   query: z.string().max(4000).optional(),
   actions: z.record(z.string().regex(/^[a-z][A-Za-z0-9]*$/), StoredAction).optional(),
