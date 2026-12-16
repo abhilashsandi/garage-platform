@@ -1,12 +1,42 @@
 {
-  "name": "@garage/subgraph-kit", "version": "0.1.0", "type": "module", "private": true,
-  "main": "dist/index.js", "types": "dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
-  "files": ["dist"],
-  "scripts": { "build": "tsc -p tsconfig.json", "test": "vitest run --passWithNoTests" },
-  "dependencies": {
-    "@apollo/server": "catalog:", "@apollo/subgraph": "catalog:", "@as-integrations/express5": "catalog:", "express": "catalog:",
-    "graphql": "catalog:", "jose": "catalog:", "pino": "catalog:"
+  "name": "@garage/subgraph-kit",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
-  "devDependencies": { "typescript": "catalog:", "vitest": "catalog:", "@types/node": "catalog:", "@types/express": "catalog:" }
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@apollo/server": "catalog:",
+    "@apollo/subgraph": "catalog:",
+    "@as-integrations/express5": "catalog:",
+    "express": "catalog:",
+    "graphql": "catalog:",
+    "jose": "catalog:",
+    "pino": "catalog:",
+    "ajv": "catalog:",
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/core": "catalog:",
+    "@opentelemetry/sdk-trace-base": "catalog:",
+    "@opentelemetry/exporter-trace-otlp-http": "catalog:",
+    "@opentelemetry/resources": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/express": "catalog:"
+  }
 }

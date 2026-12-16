@@ -15,14 +15,14 @@ describe('renderer', () => {
     expect(sanitize(loop as never, () => true).elements.b?.children).toEqual([]);
   });
   it('fills props from state, and keeps data apart from the form', () => {
-    const state = initialState({ layout: { root: 'a', elements: {}, state: { form: { name: 'x' } } }, data: { vehicle: { name: 'Van' } }, params: { id: '7' }, problems: [{ path: '/vehicle/recalls', reason: 'UNAVAILABLE' }] });
-    expect(resolveProps({ text: { $state: '/vehicle/name' }, id: { $state: '/params/id' } }, state)).toEqual({ text: 'Van', id: '7' });
-    expect((state.problems as Record<string, string>).vehicle_recalls).toBe('UNAVAILABLE');
-    expect(problemFor({ $state: '/vehicle/recalls' }, state)).toBe('UNAVAILABLE');
-    expect(problemFor({ $state: '/vehicle/name' }, state)).toBeUndefined();
+    const state = initialState({ layout: { root: 'a', elements: {}, state: { form: { name: 'x' } } }, data: { item: { name: 'Van' } }, params: { id: '7' }, problems: [{ path: '/item/notes', reason: 'UNAVAILABLE' }] });
+    expect(resolveProps({ text: { $state: '/item/name' }, id: { $state: '/params/id' } }, state)).toEqual({ text: 'Van', id: '7' });
+    expect((state.problems as Record<string, string>).item_notes).toBe('UNAVAILABLE');
+    expect(problemFor({ $state: '/item/notes' }, state)).toBe('UNAVAILABLE');
+    expect(problemFor({ $state: '/item/name' }, state)).toBeUndefined();
     const store = createStore(state);
     store.set('/form/name', 'y');
-    expect((store.get().vehicle as { name: string }).name).toBe('Van');
+    expect((store.get().item as { name: string }).name).toBe('Van');
     expect((store.get().form as { name: string }).name).toBe('y');
   });
   it('shows by one path', () => {
@@ -32,18 +32,18 @@ describe('renderer', () => {
     expect(isVisible({ $state: '/a', eq: 2 }, state)).toBe(false);
   });
   it('sends the form once per key, shows problems under their fields, and moves on when it worked', async () => {
-    const store = createStore(initialState({ layout: { root: 'a', elements: {}, state: { form: { vin: 'abc' } } }, params: {}, problems: [] }));
+    const store = createStore(initialState({ layout: { root: 'a', elements: {}, state: { form: { code: 'abc' } } }, params: {}, problems: [] }));
     const calls: string[] = [];
     let ok = false;
     const app: AppActions = {
       navigate: (screen) => void calls.push(`go ${screen}`), setParams: () => {}, refresh: () => {}, toast: (m) => void calls.push(`toast ${m}`),
-      submit: async (name, input, key) => { calls.push(`${name} ${JSON.stringify(input)} ${key.length > 10}`); return ok ? { ok: true, fieldProblems: [], refresh: false, navigate: { screen: 'vehicles.list' }, message: 'Saved' } : { ok: false, fieldProblems: [{ field: 'vin', message: 'Too short' }], refresh: false }; },
+      submit: async (name, input, key) => { calls.push(`${name} ${JSON.stringify(input)} ${key.length > 10}`); return ok ? { ok: true, fieldProblems: [], refresh: false, navigate: { screen: 'sample.list' }, message: 'Saved' } : { ok: false, fieldProblems: [{ field: 'code', message: 'Too short' }], refresh: false }; },
     };
     await runActions({ action: 'submit', params: { name: 'add' } }, store, app);
-    expect((store.get().errors as Record<string, string>).vin).toBe('Too short');
+    expect((store.get().errors as Record<string, string>).code).toBe('Too short');
     ok = true;
     await runActions({ action: 'submit', params: { name: 'add' } }, store, app);
-    expect(calls).toEqual(['add {"vin":"abc"} true', 'add {"vin":"abc"} true', 'toast Saved', 'go vehicles.list']);
+    expect(calls).toEqual(['add {"code":"abc"} true', 'add {"code":"abc"} true', 'toast Saved', 'go sample.list']);
   });
   it('shows skeletons only for a slow call, and tells at once when calls start', async () => {
     const shown: boolean[] = [];

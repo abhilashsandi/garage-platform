@@ -56,6 +56,14 @@ export function Editor({ initial, canPublish, people }: { initial: Initial; canP
   }, [dirty]);
 
   const parsed = useMemo<{ file?: ScreenFile; error?: string }>(() => { try { return { file: JSON.parse(text) as ScreenFile }; } catch (e) { return { error: (e as Error).message }; } }, [text]);
+  // What a person types in the Params box, taken from the screen's own declaration: id=d1&search=ford, or nothing at all.
+  const paramHint = useMemo(() => {
+    const declared = Object.entries(parsed.file?.params ?? {});
+    if (declared.length === 0) return 'none needed';
+    const example = (d: { type: string; choices?: string[]; default?: string }) => (d.type === 'id' ? 'd1' : d.type === 'number' ? '1' : d.type === 'date' ? '2026-12-21' : d.type === 'choice' ? (d.choices?.[0] ?? 'a') : (d.default ?? 'text'));
+    return declared.map(([name, d]) => `${name}=${example(d as never)}`).join('&');
+  }, [parsed.file]);
+  const paramHelp = Object.keys(parsed.file?.params ?? {}).length === 0 ? 'This page takes no params.' : `Needs ${Object.entries(parsed.file?.params ?? {}).filter(([, d]) => (d as { required?: boolean }).required).map(([n]) => n).join(', ') || 'nothing'}. Join several with &.`;
   const { meta, versions, audit } = data;
   const current = versions.find((v) => v.version === open);
   const edit = (next: ScreenFile) => { setText(pretty(next)); setDirty(true); };
@@ -148,7 +156,8 @@ export function Editor({ initial, canPublish, people }: { initial: Initial; canP
           {tab === 'json' ? (
             <div>
               <label htmlFor="json" className="font-semibold">The screen, as JSON</label>
-              <textarea id="json" value={text} onChange={(e) => { setText(e.target.value); setDirty(true); }} spellCheck={false} className="mt-1 h-[28rem] w-full rounded-sm border border-muted bg-surface p-sm font-mono text-sm" />
+              <textarea id="json" aria-describedby="json-help" value={text} onChange={(e) => { setText(e.target.value); setDirty(true); }} spellCheck={false} className="mt-1 h-[28rem] w-full rounded-sm border border-muted bg-surface p-sm font-mono text-sm" />
+              <p id="json-help" className="text-xs text-muted">The screen file, as it is stored. It is checked as you type; the problems are listed under the outline.</p>
               {parsed.error ? <p role="alert" className="text-sm font-semibold text-danger">Not valid JSON: {parsed.error}</p> : null}
             </div>
           ) : null}
@@ -227,7 +236,7 @@ export function Editor({ initial, canPublish, people }: { initial: Initial; canP
             <div className="flex flex-col"><label htmlFor="renderer" className="text-sm font-semibold">App version</label>
               <select id="renderer" value={renderer} onChange={(e) => setRenderer(e.target.value)} className="min-h-11 rounded-sm border border-muted bg-surface px-2">{[...SUPPORTED_RENDERERS].reverse().map((r) => <option key={r} value={r}>{r}{r === RENDERER_VERSION ? ' (current)' : ' (older)'}</option>)}</select></div>
             <div className="flex flex-col"><label htmlFor="pp" className="text-sm font-semibold">Params</label>
-              <input id="pp" value={params} onChange={(e) => setParams(e.target.value)} placeholder="id=v1&search=ford" className="min-h-11 rounded-sm border border-muted bg-surface px-2" /></div>
+              <input id="pp" value={params} onChange={(e) => setParams(e.target.value)} placeholder={paramHint} aria-describedby="pp-help" className="min-h-11 w-64 rounded-sm border border-muted bg-surface px-2" /><span id="pp-help" className="text-xs text-muted">{paramHelp}</span></div>
           </div>
           <div className="min-h-64 rounded-sm border border-line bg-paper p-md">
             {!preview ? <p className="text-muted">Loading the preview…</p> : 'error' in preview ? <p role="alert" className="text-danger">{preview.error}</p> : <ScreenView screen={preview} app={noop} hrefFor={hrefFor} />}
@@ -240,12 +249,12 @@ export function Editor({ initial, canPublish, people }: { initial: Initial; canP
         {!canPublish ? <p className="text-muted">You can look at this screen, but not change it.</p> : (
           <div className="mt-sm flex flex-col gap-md">
             <div className="flex flex-wrap items-end gap-sm">
-              <div className="flex flex-col"><label htmlFor="note" className="text-sm font-semibold">Note (what changed, and why)</label><input id="note" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-11 w-72 rounded-sm border border-muted px-2" /></div>
+              <div className="flex flex-col"><label htmlFor="note" className="text-sm font-semibold">Note (what changed, and why)</label><input id="note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Shorter heading, a link to help" className="min-h-11 w-72 rounded-sm border border-muted px-2" /></div>
               <button type="button" className={primary} disabled={!parsed.file || problems.length > 0} onClick={save}>Save as draft</button>
             </div>
             <div className="flex flex-wrap items-end gap-sm">
-              <div className="flex flex-col"><label htmlFor="pct" className="text-sm font-semibold">Share of people, %</label><input id="pct" type="number" min={1} max={100} value={percent} onChange={(e) => setPercent(Number(e.target.value))} className="min-h-11 w-24 rounded-sm border border-muted px-2" /></div>
-              <div className="flex flex-col"><label htmlFor="fl" className="text-sm font-semibold">Only while flag is on</label><input id="fl" value={flag} onChange={(e) => setFlag(e.target.value)} placeholder="optional" className="min-h-11 w-48 rounded-sm border border-muted px-2" /></div>
+              <div className="flex flex-col"><label htmlFor="pct" className="text-sm font-semibold">Share of people, %</label><input id="pct" type="number" min={1} max={100} placeholder="1 to 100" value={percent} onChange={(e) => setPercent(Number(e.target.value))} className="min-h-11 w-24 rounded-sm border border-muted px-2" /></div>
+              <div className="flex flex-col"><label htmlFor="fl" className="text-sm font-semibold">Only while flag is on</label><input id="fl" value={flag} onChange={(e) => setFlag(e.target.value)} placeholder="a flag from the module file" className="min-h-11 w-56 rounded-sm border border-muted px-2" /></div>
               <div className="flex flex-col"><label htmlFor="tn" className="text-sm font-semibold">Businesses</label><input id="tn" value={tenants} onChange={(e) => setTenants(e.target.value)} placeholder="* or northside,harbor" className="min-h-11 w-48 rounded-sm border border-muted px-2" /></div>
               <button type="button" className={primary} disabled={!current || current.status === 'retired' || !Number.isInteger(percent) || percent < 1 || percent > 100} onClick={() => act(open < live ? 'Rolling back' : percent < 100 ? 'Rolling out' : 'Publishing', `screens/${encodeURIComponent(key)}/publish`, 'POST', { version: open, percent, ...(flag && { flag }), ...(tenants && { tenants: tenants.split(',').map((s) => s.trim()).filter(Boolean) }), note })}>
                 {open < live ? `Roll back to v${open}` : percent < 100 ? `Roll out v${open} to ${percent}%` : `Publish v${open}`}

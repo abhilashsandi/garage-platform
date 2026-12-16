@@ -6,6 +6,8 @@ x-env: &common
   AWS_REGION: us-east-1
   AWS_ACCESS_KEY_ID: local
   AWS_SECRET_ACCESS_KEY: local
+  # Spans go here. Without it, ids still flow and show in the logs, but nothing is collected.
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
 
 services:
   dynamodb:
@@ -16,6 +18,14 @@ services:
     command: -jar DynamoDBLocal.jar -sharedDb -dbPath ./data
     volumes: [dynamodb-data:/home/dynamodblocal/data]
     ports: ["127.0.0.1:5440:8000"]
+
+  jaeger:
+    restart: unless-stopped
+    image: jaegertracing/jaeger:2.11.0
+    # Traces are kept in memory and lost on a restart: it is a look at one call, not an archive.
+    mem_limit: 256m
+    ports: ["127.0.0.1:16686:16686"]
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:16686/ || exit 1", interval: 5s, start_period: 10s, retries: 20 }
 
   dynamodb-admin:
     image: aaronshaf/dynamodb-admin:5.3.4

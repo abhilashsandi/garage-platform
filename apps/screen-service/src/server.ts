@@ -20,7 +20,7 @@ const flags = await createFlags(process.env.FLAGS_URL, log);
 deps = { registry, graphs: graphCache, flags, gatewayUrl: process.env.GATEWAY_URL ?? 'http://gateway:5400/graphql' };
 
 const JSONScalar = new GraphQLScalarType({ name: 'JSON', serialize: (v) => v, parseValue: (v) => v, parseLiteral: (ast, variables) => valueFromASTUntyped(ast, variables) });
-const who = (ctx: BaseContext) => ({ principal: ctx.principal, token: ctx.token, requestId: ctx.requestId });
+const who = (ctx: BaseContext) => ({ principal: ctx.principal, token: ctx.token, requestId: ctx.requestId, traceparent: ctx.traceparent });
 const reject = (ctx: BaseContext) => {
   if (ctx.inner) throw new GraphQLError("A screen's own query cannot load screens.", { extensions: { code: 'FORBIDDEN' } });
 };

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { diffLines } from './diff.js';
 import { addElement, moveElement, outline, propFields, removeElement, setProp } from './edit.js';
 
-const base: ScreenFile = { id: 'vehicles.help', title: 'Help', layout: { root: 'page', elements: { page: { type: 'Stack', props: {}, children: ['a'] }, a: { type: 'Text', props: { text: 'Hi' } } } } };
+const base: ScreenFile = { id: 'sample.help', title: 'Help', layout: { root: 'page', elements: { page: { type: 'Stack', props: {}, children: ['a'] }, a: { type: 'Text', props: { text: 'Hi' } } } } };
 
 describe('studio edits', () => {
   it('adds a component that passes the checks as it is, and gives it its own id', () => {

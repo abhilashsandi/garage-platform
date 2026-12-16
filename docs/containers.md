@@ -14,6 +14,7 @@ npm run docker:logs      # follow every container's log
 | Container | Port | What it does | Depends on | Stored data |
 | --- | --- | --- | --- | --- |
 | `dynamodb` | 5440 | DynamoDB Local. The **screen registry**: every screen version, the live pointer, rollouts, the change log, the module files, the app profiles and each team's schema | | Volume `dynamodb-data` |
+| `jaeger` | 16686 | **Traces.** The gateway, the screen service and the team subgraphs send their spans here (OTLP over HTTP on 4318, inside the network), and the page at 16686 draws one page's trace as a tree. In memory: a restart clears it. The team services are on their teams' private networks and do not send spans; their log lines carry the trace id. See [tracing](tracing.md) |
 | `dynamodb-admin` | 5441 | A table viewer for the registry. Only with `docker:tools` | `dynamodb` | |
 | `identity` | 5430 | The **sign-in stub**. Knows the made-up people (Dana, Lee, Priya, Vera, Uma, Sam) and signs their tokens (RS256). Publishes its signing keys at `/jwks.json`. Also signs tokens for each team's publish job It also swaps a person's token for a short one made for a single subgraph (`/exchange`, for the gateway only). |
 | `flags` | 5420 | The **flag service**. Speaks OFREP, the open flag protocol. Its web page lists every team's flags (from their module files) and lets each team switch its own | `identity` | Volume `flags-data` |

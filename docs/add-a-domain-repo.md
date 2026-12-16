@@ -78,3 +78,17 @@ The platform has the same idea for itself in `npm run lint` (`scripts/lint-bound
 
 `garage-vehicles` shows a change that touches two records and must not half-happen. A driver has one vehicle, so `assignDriver` writes the vehicle, the driver, and the driver who had the vehicle before in **one DynamoDB transaction** with conditions (the vehicle's version, and "this driver is free"). A driver who already has a vehicle is refused with the name, a stale version says "Someone changed this", and a second business's driver is not found. See `assignDriver` in `service/src/db.ts` and its tests.
 
+## The contract: `contracts/<name>.openapi.json`
+
+Your service's REST API is written down as an OpenAPI 3.1 file, and your tests hold the service to it. `compareRoutes(app, contract)` from `@garage/subgraph-kit` lists every route the service has that the file lacks, and every route in the file that the service lacks. `checkAnswer(contract, method, path, status, body)` checks one real answer against the schema the file promises for that status. Add a route, or change an answer, and the test fails until the file says so. The file also tells another reader what each call needs (the internal secret, the business) and what each answer means (`422` carries `problems`, a stale `expectedVersion` says "Someone changed this"). `garage-vehicles/contracts/vehicles.openapi.json` is the example; `npm run domain:new` writes a small one with its test.
+
+Not done: a typed client generated from the file for the subgraph's calls (`openapi-typescript` would do it). The subgraph builds its paths by hand today, so the contract test is what keeps the two honest.
+
+## Tracing in your repo
+
+Pass the trace on in your subgraph (`callBackend(url, { trace: base.traceparent })`) and add `app.use(tracingMiddleware('<name>-service', { log: true }))` to your service. Your calls then show in Jaeger under the page that made them, and your service's log lines carry the trace id. See [tracing](tracing.md).
+
+## The platform's own tests use a made-up module
+
+`packages/sample` (`@garage/sample`) is the module the platform's tests are written against: `sample.help`, `sample.detail`, a flag, a schema. No platform test names a vehicle, so the platform builds and passes with no team repo next to it, and `npm run check` fails if a test names one (`scripts/no-business.mjs` reads tests too). Use `sampleScreen()` and `SAMPLE_PERSON` in a new platform test instead of inventing ids.
+

@@ -13,6 +13,8 @@ const WEB = 'http://127.0.0.1:5200';
 const STUDIO = 'http://127.0.0.1:5300';
 const FLAGS = 'http://127.0.0.1:5420';
 const PHONE = 'http://127.0.0.1:5250';
+const SCREENS = 'http://127.0.0.1:5410';
+const IDENTITY = 'http://127.0.0.1:5430';
 const DOCS = join(fileURLToPath(import.meta.url), '..', '..', 'docs');
 
 const signIn = async (page, base, name) => {
@@ -46,6 +48,8 @@ async function inspect(page, url, { axe = true, allow = [] } = {}) {
   return problems;
 }
 
+/** Every web path the test opened, so a last test can say which screens nobody looked at. */
+const visitedWeb = new Set();
 const hrefs = async (page, prefix) => [...new Set(await page.locator(`a[href^="${prefix}"]`).evaluateAll((els) => els.map((e) => e.getAttribute('href'))))];
 
 test.describe('the website', () => {
@@ -60,12 +64,32 @@ test.describe('the website', () => {
       expect(links.length).toBeGreaterThan(1);
       const failures = [];
       for (const link of links) {
+        visitedWeb.add(link.split('?')[0]);
         const problems = await inspect(page, `${WEB}${link}`);
         if (problems.length) failures.push(`${link}\n   ${problems.join('\n   ')}`);
       }
       expect(failures, failures.join('\n')).toEqual([]);
     });
   }
+});
+
+test.describe('coverage', () => {
+  // A screen that no test opens could be broken without anyone knowing. This lists every live screen and says which were not opened.
+  test('every live screen was opened on the website by someone, or is hidden on purpose', async ({ page }) => {
+    const token = (await (await fetch(`${IDENTITY}/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 'sam' }) })).json()).token;
+    const list = await (await fetch(`${SCREENS}/registry/screens`, { headers: { authorization: `Bearer ${token}` } })).json();
+    const live = list.filter((s) => s.liveVersion > 0 && !s.key.includes('~')).map((s) => s.key);
+    expect(live.length).toBeGreaterThan(10);
+    // Behind a flag that is off, a screen must not exist for anyone: opening it must say so.
+    const HIDDEN = ['upkeep.booking'];
+    await signIn(page, WEB, 'Dana');
+    for (const id of HIDDEN) {
+      await page.goto(`${WEB}/${id.replace('.', '/')}?vehicleId=v1`);
+      await expect(page.locator('body')).toContainText(/no such page|no screen|not found|not available/i);
+    }
+    const missed = live.filter((id) => !HIDDEN.includes(id) && !visitedWeb.has(`/${id.replace('.', '/')}`));
+    expect(missed, `Screens nobody opened: ${missed.join(', ')}`).toEqual([]);
+  });
 });
 
 test.describe('the studio', () => {

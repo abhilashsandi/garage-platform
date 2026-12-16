@@ -335,6 +335,27 @@ describe('the platform', () => {
     assert.match(r.body.message, /Params box/);
   });
 
+  it('follows one page through every hop as one trace, and shows it in Jaeger', async () => {
+    const traceId = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    const r = await fetch(GW, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${await signIn('dana')}`, traceparent: `00-${traceId}-b7ad6b7169203331-01` },
+      body: JSON.stringify({ query: SCREEN, variables: { id: 'vehicles.detail', params: { id: 'v1' }, ctx } }),
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('x-trace-id'), traceId, 'the gateway continues the trace it was given');
+    assert.ok((await r.json()).data.screen, 'the page came back');
+    let seen = [];
+    for (let i = 0; i < 30 && !['gateway', 'screen-service', 'vehicles-graph', 'upkeep-graph'].every((s) => seen.includes(s)); i += 1) {
+      await new Promise((done) => setTimeout(done, 1000));
+      const found = await fetch(`http://127.0.0.1:16686/api/traces/${traceId}`).then((x) => (x.ok ? x.json() : { data: [] })).catch(() => ({ data: [] }));
+      const trace = found.data?.[0];
+      seen = trace ? [...new Set(Object.values(trace.processes).map((p) => p.serviceName))] : [];
+      if (trace) assert.ok(trace.spans.every((s) => s.traceID === traceId));
+    }
+    for (const service of ['gateway', 'screen-service', 'vehicles-graph', 'upkeep-graph']) assert.ok(seen.includes(service), `${service} has a span in the trace (saw ${seen.join(', ') || 'nothing'})`);
+  });
+
   it('serves the website and the studio, and signs in', async () => {
     for (const url of ['http://127.0.0.1:5200/sign-in', 'http://127.0.0.1:5300/sign-in', 'http://localhost:5200/sign-in', 'http://127.0.0.1:5420/']) assert.equal((await fetch(url)).status, 200, url);
   });

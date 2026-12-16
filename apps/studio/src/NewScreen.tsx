@@ -27,9 +27,9 @@ export function NewScreen({ modules }: { modules: string[] }) {
       <h1 className="font-display text-2xl">New screen</h1>
       <p className="text-muted">It starts as a draft with a heading. Add data and components, then publish it.</p>
       <label className="flex flex-col font-semibold">Module<select value={module} onChange={(e) => setModule(e.target.value)} className="min-h-11 rounded-sm border border-muted px-2 font-normal">{modules.map((m) => <option key={m}>{m}</option>)}</select></label>
-      <label className="flex flex-col font-semibold">Name<input required pattern="[a-z][a-z0-9-]*" value={name} onChange={(e) => setName(e.target.value)} className="min-h-11 rounded-sm border border-muted px-2 font-normal" /><span className="text-sm font-normal text-muted">Lowercase letters, numbers and hyphens. The screen will be {id}.</span></label>
-      <label className="flex flex-col font-semibold">Title<input required value={title} onChange={(e) => setTitle(e.target.value)} className="min-h-11 rounded-sm border border-muted px-2 font-normal" /></label>
-      <label className="flex flex-col font-semibold">Menu entry (optional)<input value={label} onChange={(e) => setLabel(e.target.value)} className="min-h-11 rounded-sm border border-muted px-2 font-normal" /></label>
+      <label className="flex flex-col font-semibold">Name<input required pattern="[a-z][a-z0-9-]*" placeholder="history" value={name} onChange={(e) => setName(e.target.value)} className="min-h-11 rounded-sm border border-muted px-2 font-normal" /><span className="text-sm font-normal text-muted">Lowercase letters, numbers and hyphens. The screen will be {id}.</span></label>
+      <label className="flex flex-col font-semibold">Title<input required placeholder="Service history" value={title} onChange={(e) => setTitle(e.target.value)} className="min-h-11 rounded-sm border border-muted px-2 font-normal" /></label>
+      <label className="flex flex-col font-semibold">Menu entry (optional)<input placeholder="Leave empty to keep it out of the menu" value={label} onChange={(e) => setLabel(e.target.value)} className="min-h-11 rounded-sm border border-muted px-2 font-normal" /></label>
       <div className="flex items-center gap-md"><button className="min-h-11 rounded-full bg-accent px-lg font-semibold text-on-accent">Create the screen</button><span role="status" className="text-sm text-muted">{status}</span></div>
     </form>
   );

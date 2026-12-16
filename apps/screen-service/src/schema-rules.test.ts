@@ -26,8 +26,8 @@ describe('breaking changes', () => {
 
 describe('@override', () => {
   it('is found anywhere in a schema', () => {
-    expect(usesOverride('type Vehicle @key(fields: "id") { id: ID! make: String! @override(from: "vehicles") }')).toBe(true);
-    expect(usesOverride('type Vehicle @key(fields: "id") { id: ID! make: String! }')).toBe(false);
+    expect(usesOverride('type Item @key(fields: "id") { id: ID! make: String! @override(from: "samples") }')).toBe(true);
+    expect(usesOverride('type Item @key(fields: "id") { id: ID! make: String! }')).toBe(false);
   });
   it('is found under another name too: a namespace, or an import that renames it', () => {
     expect(usesOverride('extend schema @link(url: "https://specs.apollo.dev/federation/v2.5") type V @key(fields: "id") { id: ID! m: String! @federation__override(from: "a") }')).toBe(true);

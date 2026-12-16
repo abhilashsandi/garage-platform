@@ -1,11 +1,11 @@
 // The platform knows no business. This fails when platform code names the example's business words.
-// Demo people, the phone app's name, tests and the generated team components are allowed to.
+// Demo people, the phone app's name and the generated team components are allowed to. Tests are not: they use the made-up module in packages/sample.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const words = /vehicle|driver|recall|upkeep|\bvin\b|fleet/i;
-const allowed = [/people\.ts$/, /\.test\.(ts|tsx|mjs)$/, /[\\/]team[\\/]/, /mobile[\\/]src[\\/]App\.tsx$/, /mobile[\\/]app\.json$/, /mobile[\\/]Dockerfile$/];
+const allowed = [/people\.ts$/, /[\\/]team[\\/]/, /mobile[\\/]src[\\/]App\.tsx$/, /mobile[\\/]app\.json$/, /mobile[\\/]Dockerfile$/];
 const skip = new Set(['node_modules', 'dist', '.next', 'dist-web', '.generated', '.data', 'e2e']);
 const bad = [];
 (function walk(dir) {

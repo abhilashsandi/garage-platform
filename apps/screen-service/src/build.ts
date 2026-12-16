@@ -3,7 +3,7 @@ import {
   checkScreenFile, componentTable, keepOnly, moduleOf, pruneLayout, RENDERER_VERSION, specFor, statePaths, type CheckContext, type Layout, type ModuleFile, type ProfileFile, type ScreenFile, type TeamComponent,
 } from '@garage/screen-schema';
 import { pickVersion, type Registry, type ScreenVersion } from '@garage/registry';
-import type { BaseContext } from '@garage/subgraph-kit';
+import { startClientSpan, type BaseContext } from '@garage/subgraph-kit';
 import type { Flags } from './flags.js';
 import type { GraphCache } from './graph.js';
 
@@ -64,18 +64,22 @@ import type { Principal } from '@garage/subgraph-kit';
 type Problem = { path: string; reason: string };
 
 /** Runs a query through the gateway as the signed-in person. The inner marker keeps it from loading screens. It only limits the caller: a client that sends it itself just stops being able to load screens. */
-export async function throughGateway(deps: Deps, query: string, variables: Record<string, unknown>, ctx: { token: string; requestId: string }, extraHeaders: Record<string, string> = {}) {
+export async function throughGateway(deps: Deps, query: string, variables: Record<string, unknown>, ctx: { token: string; requestId: string; traceparent?: string | undefined }, extraHeaders: Record<string, string> = {}) {
   const started = Date.now();
+  // This call is a span of the trace it was made in, so the page's data shows up under the page.
+  const span = ctx.traceparent ? startClientSpan('screen query through the gateway', ctx.traceparent) : undefined;
   try {
     const response = await fetch(deps.gatewayUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${ctx.token}`, 'x-garage-inner': 'screen-service', ...extraHeaders },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${ctx.token}`, 'x-garage-inner': 'screen-service', ...(span && { traceparent: span.traceparent }), ...extraHeaders },
       body: JSON.stringify({ query, variables }),
       signal: AbortSignal.timeout(7000),
     });
     const body = (await response.json()) as { data?: Record<string, unknown> | null; errors?: { message: string; path?: (string | number)[]; extensions?: { code?: string } }[] };
+    span?.end(response.status >= 500 ? new Error(`HTTP ${response.status}`) : undefined, { 'http.status_code': response.status });
     return { ...body, ms: Date.now() - started, status: response.status };
   } catch (error) {
+    span?.end(error);
     return { data: null, errors: [{ message: error instanceof Error ? error.message : 'The gateway did not answer', extensions: { code: 'UNAVAILABLE' } }], ms: Date.now() - started, status: 503 };
   }
 }
@@ -129,6 +133,8 @@ export interface Who {
   principal: Principal;
   token: string;
   requestId: string;
+  /** The trace this call belongs to, passed on to the screen's own query. */
+  traceparent?: string | undefined;
 }
 
 /** Fills a screen file for a person: prune, adapt to the app, fetch data, keep only what is used. */

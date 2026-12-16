@@ -37,6 +37,8 @@ const fieldProps = {
   name: Field.describe('Where problems for this field are shown, and its key in the form.'),
   label: Words,
   help: Words.optional(),
+  /** A grey example shown in an empty box, such as "17 letters and numbers". It is a hint, not a value. */
+  placeholder: Words.optional(),
   value: BindRef,
 };
 

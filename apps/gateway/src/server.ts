@@ -6,6 +6,7 @@ import { GraphQLError } from 'graphql';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { dirname } from 'node:path';
+import { startServerSpan, startTracing } from '@garage/subgraph-kit';
 import { createLimiter } from './limit.js';
 import { limitsPlugin } from './limits.js';
 
@@ -16,6 +17,8 @@ const lastGood = process.env.SUPERGRAPH_FILE ?? '/data/supergraph.graphql';
 const origins = (process.env.CORS_ORIGINS ?? '').split(',').filter(Boolean);
 const production = process.env.NODE_ENV === 'production';
 const say = (message: string, extra: Record<string, unknown> = {}) => console.log(JSON.stringify({ level: 'info', service: 'gateway', message, ...extra }));
+
+startTracing('gateway');
 
 let current: string | undefined = existsSync(lastGood) ? readFileSync(lastGood, 'utf8') : undefined;
 
@@ -49,6 +52,9 @@ const gateway = createGatewayRuntime({
       const out: Record<string, string> = {};
       const key = request.headers.get('idempotency-key');
       if (key) out['idempotency-key'] = key;
+      // The trace goes to every subgraph, so one page is one trace from here to the databases.
+      const trace = request.headers.get('traceparent');
+      if (trace) out['traceparent'] = trace;
       const authorization = request.headers.get('authorization');
       if (!authorization) return out;
       if (subgraphName === 'platform') {
@@ -150,6 +156,11 @@ createServer(async (req, res) => {
     return void res.end(JSON.stringify({ ok: true, service: 'gateway', graph: Boolean(current) }));
   }
   if (req.method === 'OPTIONS' || req.url === '/ready' || req.url === '/healthcheck') return void gateway(req, res);
+  // One span for this call. Its header replaces the caller's, so Hive passes the gateway's own span on to the subgraphs.
+  const traced = startServerSpan(`${req.method} ${req.url}`, typeof req.headers.traceparent === 'string' ? req.headers.traceparent : undefined, { 'http.method': req.method ?? '' });
+  req.headers['traceparent'] = traced.traceparent;
+  res.setHeader('x-trace-id', traced.traceId);
+  res.on('finish', () => traced.end(res.statusCode >= 500 ? new Error(`HTTP ${res.statusCode}`) : undefined, { 'http.status_code': res.statusCode }));
   // A body must say how long it is, and the length is the one the server itself enforces. A body sent in
   // chunks has no length to trust, so it is refused.
   if (req.method === 'POST') {

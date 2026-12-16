@@ -7,6 +7,7 @@ import { GraphQLError, type DocumentNode } from 'graphql';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
+import { startClientSpan, tracingMiddleware } from './tracing.js';
 import pino, { type Logger } from 'pino';
 
 /** Who is asking, from a token the gateway checked and this service checks again. */
@@ -27,6 +28,9 @@ export interface BaseContext {
   log: Logger;
   /** Set when the screen service made this call for a screen's own query: it must not load screens. */
   inner: boolean;
+  /** The W3C trace header of this call's span, to pass to whatever it calls next (callBackend's `trace`). */
+  traceparent?: string | undefined;
+  traceId?: string | undefined;
   /** From the Idempotency-Key header: the same key twice must change things once. */
   idempotencyKey?: string | undefined;
 }
@@ -101,6 +105,7 @@ export async function startSubgraph<Ctx extends BaseContext = BaseContext>(optio
     if (sent) log.debug({ id, sent }, 'caller sent a request id');
     next();
   });
+  app.use(tracingMiddleware(options.name));
   app.get('/health', (_req, res) => void res.json({ ok: true, service: options.name }));
   app.get('/ready', async (_req, res) => {
     const ok = options.ready ? await options.ready().catch(() => false) : true;
@@ -130,7 +135,7 @@ export async function startSubgraph<Ctx extends BaseContext = BaseContext>(optio
         } catch {
           throw notSignedIn();
         }
-        const base: BaseContext = { requestId: (req as Request & { id: string }).id, principal, token, log: log.child({ requestId: (req as Request & { id: string }).id, sub: principal.sub }), inner: req.header('x-garage-inner') !== undefined, idempotencyKey: req.header('idempotency-key') };
+        const base: BaseContext = { requestId: (req as Request & { id: string }).id, principal, token, log: log.child({ requestId: (req as Request & { id: string }).id, traceId: (req as Request).trace?.traceId, sub: principal.sub }), inner: req.header('x-garage-inner') !== undefined, idempotencyKey: req.header('idempotency-key'), traceparent: (req as Request).trace?.traceparent, traceId: (req as Request).trace?.traceId };
         return { ...base, ...(options.extend?.(base) ?? {}) } as Ctx;
       },
     }),
@@ -144,15 +149,18 @@ export async function startSubgraph<Ctx extends BaseContext = BaseContext>(optio
 }
 
 /** Calls a backend with a time limit. A slow backend is an answer, not a hang. */
-export async function callBackend<T>(url: string, init: { method?: string; body?: unknown; token?: string; tenant?: string; headers?: Record<string, string>; timeoutMs?: number } = {}): Promise<{ ok: true; data: T } | { ok: false; status: number; message: string; problems?: { field: string; message: string }[] }> {
+export async function callBackend<T>(url: string, init: { method?: string; body?: unknown; token?: string; tenant?: string; headers?: Record<string, string>; timeoutMs?: number; trace?: string | undefined } = {}): Promise<{ ok: true; data: T } | { ok: false; status: number; message: string; problems?: { field: string; message: string }[] }> {
+  // A span for this call, a child of the caller's; the header carries it to the service.
+  const client = init.trace ? startClientSpan(`${init.method ?? 'GET'} ${new URL(url).pathname.replace(/\/[^/]*\d[^/]*/g, '/:id')}`, init.trace, { 'http.url': new URL(url).origin }) : undefined;
   try {
     const response = await fetch(url, {
       method: init.method ?? 'GET',
-      headers: { 'content-type': 'application/json', ...(init.tenant && { 'x-garage-tenant': init.tenant }), ...(init.token && { authorization: `Bearer ${init.token}` }), ...init.headers },
+      headers: { 'content-type': 'application/json', ...(init.tenant && { 'x-garage-tenant': init.tenant }), ...(init.token && { authorization: `Bearer ${init.token}` }), ...(client && { traceparent: client.traceparent }), ...init.headers },
       ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
       signal: AbortSignal.timeout(init.timeoutMs ?? 4000),
     });
     const text = await response.text();
+    client?.end(response.status >= 500 ? new Error(`HTTP ${response.status}`) : undefined, { 'http.status_code': response.status });
     const json = text ? (JSON.parse(text) as unknown) : undefined;
     if (!response.ok) {
       const body = (json ?? {}) as { message?: string; problems?: { field: string; message: string }[] };
@@ -160,8 +168,12 @@ export async function callBackend<T>(url: string, init: { method?: string; body?
     }
     return { ok: true, data: json as T };
   } catch (error) {
+    client?.end(error);
     return { ok: false, status: 503, message: error instanceof Error ? error.message : 'The service did not answer' };
   }
 }
 
 export { buildSubgraphSchema };
+
+export * from './tracing.js';
+export * from './contract.js';

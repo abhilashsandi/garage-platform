@@ -53,7 +53,7 @@ if (process.env.NODE_EXTRA_CA_CERTS) ok(`Company certificates will be used: ${pr
 else warn('NODE_EXTRA_CA_CERTS is not set', 'Only needed on a network that inspects HTTPS. If a build stops with SELF_SIGNED_CERT_IN_CHAIN, set it to your company root certificate file.');
 
 // Ports: free, or already ours
-const ports = [[5200, 'web'], [5250, 'phone app in a browser'], [5300, 'studio'], [5400, 'gateway'], [5410, 'screen service'], [5420, 'flags'], [5430, 'sign-in'], [5440, 'DynamoDB'], [5520, 'vehicles database'], [5620, 'upkeep database'], [5500, 'vehicles graph'], [5510, 'vehicles service'], [5600, 'upkeep graph'], [5610, 'upkeep service']];
+const ports = [[5200, 'web'], [5250, 'phone app in a browser'], [5300, 'studio'], [5400, 'gateway'], [5410, 'screen service'], [5420, 'flags'], [5430, 'sign-in'], [5440, 'DynamoDB'], [16686, 'Jaeger (traces)'], [5520, 'vehicles database'], [5620, 'upkeep database'], [5500, 'vehicles graph'], [5510, 'vehicles service'], [5600, 'upkeep graph'], [5610, 'upkeep service']];
 const ours = docker.status === 0 ? run('docker', ['ps', '--filter', 'name=garage-', '--format', '{{.Ports}}']).stdout : '';
 const taken = (port) => new Promise((res) => { const s = connect({ port, host: '127.0.0.1' }); s.once('connect', () => { s.destroy(); res(true); }); s.once('error', () => res(false)); });
 for (const [port, name] of ports) {

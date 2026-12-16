@@ -40,10 +40,10 @@ describe('a team repo', () => {
   });
 
   it('keeps two modules in one repo apart', () => {
-    const root = repo({ 'modules/vehicles/index.ts': "import { x } from '../drivers/index.js';", 'modules/drivers/index.ts': "export const x = 1;" });
+    const root = repo({ 'modules/items/index.ts': "import { x } from '../extras/index.js';", 'modules/extras/index.ts': "export const x = 1;" });
     const found = lint(root, teamRules(root));
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ file: 'modules/vehicles/index.ts', rule: 'modules-apart' });
+    expect(found[0]).toMatchObject({ file: 'modules/items/index.ts', rule: 'modules-apart' });
   });
 
   it('does not look inside node_modules, dist or vendor', () => {
