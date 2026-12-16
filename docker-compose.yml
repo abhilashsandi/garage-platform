@@ -25,7 +25,7 @@ services:
     # Traces are kept in memory and lost on a restart: it is a look at one call, not an archive.
     mem_limit: 256m
     ports: ["127.0.0.1:16686:16686"]
-    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:16686/ || exit 1", interval: 5s, start_period: 10s, retries: 20 }
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:16686/ || exit 1", interval: 20s, start_interval: 2s, start_period: 10s, retries: 20 }
 
   dynamodb-admin:
     image: aaronshaf/dynamodb-admin:5.3.4
@@ -41,7 +41,7 @@ services:
     command: node apps/identity-stub/dist/server.js
     environment: { PORT: "5430", TEAM_SECRET: "${TEAM_SECRET:-local-team-secret}", EXCHANGE_SECRET: "${EXCHANGE_SECRET:-local-exchange-secret}" }
     ports: ["127.0.0.1:5430:5430"]
-    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5430/health", interval: 4s, start_period: 10s }
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5430/health", interval: 20s, start_interval: 2s, start_period: 10s }
 
   screens:
     restart: unless-stopped
@@ -58,7 +58,7 @@ services:
       SELF_URL: http://screens:5410/graphql
     ports: ["127.0.0.1:5410:5410"]
     depends_on: { dynamodb: { condition: service_started }, identity: { condition: service_healthy }, flags: { condition: service_healthy } }
-    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5410/ready", interval: 4s, start_period: 40s, retries: 20 }
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5410/ready", interval: 20s, start_interval: 2s, start_period: 40s, retries: 20 }
 
   flags:
     restart: unless-stopped
@@ -69,7 +69,7 @@ services:
     volumes: [flags-data:/data]
     ports: ["127.0.0.1:5420:5420"]
     depends_on: { identity: { condition: service_healthy } }
-    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5420/health", interval: 4s, start_period: 10s }
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5420/health", interval: 20s, start_interval: 2s, start_period: 10s }
 
   gateway:
     restart: unless-stopped
@@ -86,7 +86,7 @@ services:
     volumes: [gateway-data:/data]
     ports: ["127.0.0.1:5400:5400"]
     depends_on: { screens: { condition: service_healthy } }
-    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5400/health", interval: 4s, start_period: 20s, retries: 20 }
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5400/health", interval: 20s, start_interval: 2s, start_period: 20s, retries: 20 }
 
   web:
     restart: unless-stopped
@@ -97,7 +97,7 @@ services:
     environment: { GATEWAY_URL: "http://gateway:5400/graphql", IDENTITY_URL: "http://identity:5430" }
     ports: ["127.0.0.1:5200:5200"]
     depends_on: { gateway: { condition: service_healthy } }
-    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5200/sign-in", interval: 5s, start_period: 20s, retries: 20 }
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5200/sign-in", interval: 20s, start_interval: 2s, start_period: 20s, retries: 20 }
 
   studio:
     restart: unless-stopped
@@ -108,7 +108,7 @@ services:
     environment: { SCREENS_URL: "http://screens:5410", IDENTITY_URL: "http://identity:5430" }
     ports: ["127.0.0.1:5300:5300"]
     depends_on: { screens: { condition: service_healthy } }
-    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5300/sign-in", interval: 5s, start_period: 20s, retries: 20 }
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5300/sign-in", interval: 20s, start_interval: 2s, start_period: 20s, retries: 20 }
 
   # The phone app in a browser, for a quick look and for the automated tests. The simulator and the
   # emulator run on the computer itself, and use the gateway above.
@@ -118,7 +118,7 @@ services:
     image: garage-mobile-web
     environment: { PORT: "5250" }
     ports: ["127.0.0.1:5250:5250"]
-    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5250/health", interval: 5s, start_period: 10s }
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5250/health", interval: 20s, start_interval: 2s, start_period: 10s }
 
   seed:
     image: garage-platform
