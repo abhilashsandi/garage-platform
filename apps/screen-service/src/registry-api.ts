@@ -24,7 +24,10 @@ export function registryApi(deps: Deps, registry: Registry, jwksUrl: string, log
       (req as Authed).who = who;
       (req as Authed).token = token;
       if (!who.permissions.includes('studio:view') && !who.permissions.includes('studio:publish')) return void res.status(403).json({ message: 'This needs studio access.' });
-      if (req.method !== 'GET' && !who.permissions.includes('studio:publish')) return void res.status(403).json({ message: 'This needs the permission to publish.' });
+      // A person with view access may look at a screen as someone else and check a file: neither of those changes anything.
+      // Saving, publishing, rolling out and the rest need the permission to publish.
+      const readsOnly = req.method === 'POST' && (req.path === '/preview' || req.path === '/check');
+      if (req.method !== 'GET' && !readsOnly && !who.permissions.includes('studio:publish')) return void res.status(403).json({ message: 'You can look at screens, but changing one needs the permission to publish. Sign in as a person with that permission (Sam, Vera or Uma).' });
       next();
     } catch {
       res.status(401).json({ message: 'Sign in first.' });
@@ -224,7 +227,13 @@ export function registryApi(deps: Deps, registry: Registry, jwksUrl: string, log
     const modules = await registry.docs<{ id: string; flags: string[] }>('module');
     return modules.flatMap((m) => m.body.flags.map((key) => ({ key, module: m.id })));
   }));
-  router.get('/components', handle(async () => (await registry.docs<TeamComponent[]>('components')).flatMap((d) => d.body.map((c) => ({ ...c, module: d.id })))));
+  // A team repo with two modules publishes its one components file with each module, so a component can be stored twice.
+  // It is one component: listed once, under the module that published it first.
+  router.get('/components', handle(async () => {
+    const seen = new Map<string, TeamComponent & { module: string }>();
+    for (const d of await registry.docs<TeamComponent[]>('components')) for (const c of d.body) if (!seen.has(c.type)) seen.set(c.type, { ...c, module: d.id });
+    return [...seen.values()];
+  }));
   router.get('/history/:kind/:id', handle(async (req) => registry.docHistory(String(req.params.kind) as never, String(req.params.id))));
   router.get('/key/:id', handle(async (req) => ({ key: registryKey({ id: String(req.params.id) }) })));
   return router;

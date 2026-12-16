@@ -23,7 +23,7 @@ export function Gallery({ core, team }: { core: { type: string; description: str
           </section>
         );
       })}
-      {team.length > 0 ? <section><h2 className="font-display text-lg">Team components</h2><ul>{team.map((t) => <li key={t.type}><strong>{t.type}</strong> from {t.module}: {t.description} (since app {t.since})</li>)}</ul></section> : null}
+      {team.length > 0 ? <section><h2 className="font-display text-lg">Team components</h2><ul>{team.map((t) => <li key={`${t.module}:${t.type}`}><strong>{t.type}</strong> from {t.module}: {t.description} (since app {t.since})</li>)}</ul></section> : null}
     </div>
   );
 }

@@ -32,7 +32,8 @@ export async function worldOf(registry: Registry) {
   return {
     modules: new Map(modules.map((m) => [m.id, m.body])),
     knownFlags: new Set(modules.flatMap((m) => m.body.flags)),
-    teamComponents: components.flatMap((c) => c.body),
+    // The same component can be stored with two modules of one team: it counts once.
+    teamComponents: [...new Map(components.flatMap((c) => c.body).map((c) => [c.type, c] as const)).values()],
   };
 }
 

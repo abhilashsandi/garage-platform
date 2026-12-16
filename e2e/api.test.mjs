@@ -356,6 +356,26 @@ describe('the platform', () => {
     for (const service of ['gateway', 'screen-service', 'vehicles-graph', 'upkeep-graph']) assert.ok(seen.includes(service), `${service} has a span in the trace (saw ${seen.join(', ') || 'nothing'})`);
   });
 
+  it('lists each team component once, even when a team publishes it with two modules', async () => {
+    const list = (await reg('sam', 'GET', '/components')).body;
+    const types = list.map((c) => c.type);
+    assert.ok(types.length > 0, 'the team has components');
+    assert.deepEqual(types, [...new Set(types)], 'no component appears twice');
+  });
+
+  it('lets someone with view access preview and check a screen, but not save or publish', async () => {
+    const detail = await reg('sam', 'GET', '/screens/drivers.detail');
+    const file = detail.body.versions[0].file;
+    const asToken = await signIn('dana');
+    const preview = await reg('dana', 'POST', '/preview', { file, asToken, params: { id: 'd1' } });
+    assert.notEqual(preview.status, 403, 'a manager may preview');
+    assert.ok(preview.status === 200 || preview.status === 422, `preview answered ${preview.status}`);
+    assert.notEqual((await reg('dana', 'POST', '/check', { file })).status, 403, 'and check a file');
+    const publish = await reg('dana', 'POST', '/screens/vehicles.help/publish', { version: 1 });
+    assert.equal(publish.status, 403);
+    assert.match(publish.body.message, /permission to publish/);
+  });
+
   it('serves the website and the studio, and signs in', async () => {
     for (const url of ['http://127.0.0.1:5200/sign-in', 'http://127.0.0.1:5300/sign-in', 'http://localhost:5200/sign-in', 'http://127.0.0.1:5420/']) assert.equal((await fetch(url)).status, 200, url);
   });
