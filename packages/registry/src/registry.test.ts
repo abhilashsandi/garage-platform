@@ -63,8 +63,8 @@ describe.each(backends)('registry on %s', (_name, make) => {
   // Two calls started together may overlap or may run one after the other, depending on the database's speed.
   // Either is correct. What must never happen is a silent overwrite: a call that does not succeed says CONFLICT,
   // and when only one succeeded the stored state is exactly what that one wrote.
-  const onlyConflicts = (results: PromiseSettledResult<unknown>[]) => {
-    for (const r of results) if (r.status === 'rejected') expect((r.reason as RegistryError).code).toBe('CONFLICT');
+  const onlyConflicts = (results: PromiseSettledResult<unknown>[], also: string[] = []) => {
+    for (const r of results) if (r.status === 'rejected') expect(['CONFLICT', ...also]).toContain((r.reason as RegistryError).code);
     expect(results.some((r) => r.status === 'fulfilled')).toBe(true);
   };
 
@@ -96,7 +96,8 @@ describe.each(backends)('registry on %s', (_name, make) => {
     const r = await fresh();
     await r.create(file('one'), ME);
     const results = await Promise.allSettled([r.remove('vehicles.help', ME), r.publish('vehicles.help', 1, ME)]);
-    onlyConflicts(results);
+    // The delete may finish first, and then there is nothing left to publish: that is NOT_FOUND, and it is right.
+    onlyConflicts(results, ['NOT_FOUND']);
     const meta = await r.meta('vehicles.help');
     // Never a live pointer to versions that are gone.
     if (meta && meta.liveVersion > 0) expect(await r.version('vehicles.help', meta.liveVersion)).toBeDefined();
