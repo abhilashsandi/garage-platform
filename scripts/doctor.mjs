@@ -1,6 +1,6 @@
 // Checks that this computer can run the stack, and says how to fix what is wrong: npm run doctor
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,7 +49,13 @@ for (const repo of repos) {
 }
 
 // Certificates behind a company proxy
-if (process.env.NODE_EXTRA_CA_CERTS) ok(`Company certificates will be used: ${process.env.NODE_EXTRA_CA_CERTS}`);
+if (process.env.NODE_EXTRA_CA_CERTS) {
+  const file = resolve(process.env.NODE_EXTRA_CA_CERTS);
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  if (!existsSync(file)) fail(`NODE_EXTRA_CA_CERTS points at ${file}, and there is no such file`, 'Give the full path of a PEM file, for example export NODE_EXTRA_CA_CERTS="$HOME/corp-ca.pem"');
+  else if (!text.includes('BEGIN CERTIFICATE')) fail(`${file} is not a PEM certificate file`, 'It must contain lines like -----BEGIN CERTIFICATE-----. On a Mac: security find-certificate -a -p /Library/Keychains/System.keychain > "$HOME/corp-ca.pem"');
+  else ok(`Company certificates will be used: ${file} (${(text.match(/BEGIN CERTIFICATE/g) ?? []).length} certificates)`);
+}
 else warn('NODE_EXTRA_CA_CERTS is not set', 'Only needed on a network that inspects HTTPS. If a build stops with SELF_SIGNED_CERT_IN_CHAIN, set it to your company root certificate file.');
 
 // Ports: free, or already ours

@@ -19,6 +19,29 @@
 
 On the Mac, after `git pull`: `npm run doctor`, then `npm run docker:up`.
 
+## A network that inspects HTTPS (SELF_SIGNED_CERT_IN_CHAIN)
+
+A build that stops with `npm error code SELF_SIGNED_CERT_IN_CHAIN` is on a network whose proxy replaces the certificates of every site. Docker has to be told to trust the proxy's root certificate while it builds.
+
+1. **Put the company certificates in one PEM file.** On a Mac, the ones your company installed are in the System keychain:
+   ```bash
+   security find-certificate -a -p /Library/Keychains/System.keychain > "$HOME/corp-ca.pem"
+   ```
+   (Or export the proxy's root certificate from Keychain Access as PEM.) The build adds this file to the certificates the image already has, so it only needs the company ones.
+2. **Set the variable in the same terminal, with the full path,** then run the check:
+   ```bash
+   export NODE_EXTRA_CA_CERTS="$HOME/corp-ca.pem"
+   npm run doctor
+   ```
+   `doctor` says how many certificates it found and fails if the file is missing or is not PEM. `docker:up` and `docker:dev` make the path absolute, so every repo reads the same file.
+3. **Try it before a long build** (this must print 200; if it prints a certificate error the file is the wrong one):
+   ```bash
+   docker run --rm -v "$NODE_EXTRA_CA_CERTS":/ca.pem:ro -e NODE_EXTRA_CA_CERTS=/ca.pem node:24-alpine node -e "fetch('https://registry.npmjs.org/').then(r=>console.log(r.status))"
+   ```
+4. **Run `npm run docker:dev` or `docker:up` again** in that terminal. The variable does not carry to another terminal or to VS Code's, so export it again there, or put the line in `~/.zshrc`.
+
+Pulling base images (`node:24-alpine`, DynamoDB, Jaeger) uses Docker Desktop's own trust of the Mac's keychain, so it usually works without this.
+
 ## Live changes
 
 `npm run docker:dev` starts the same containers with Compose's watch mode: save a file and the service restarts, a page redraws, a shared package is rebuilt inside its container, and a saved screen in a team repo is published again. It does not check types. It uses the same ports and stored data, so it runs one or the other.

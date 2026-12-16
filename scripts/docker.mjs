@@ -12,6 +12,17 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const projects = resolve(root, '..');
 const [command = 'up', ...rest] = process.argv.slice(2);
 
+// A company certificate file may be given as a relative path. Each repo's compose file reads it from its own folder,
+// so a relative path would point at a different place in each repo and the build of a team's image would fail with
+// SELF_SIGNED_CERT_IN_CHAIN. Make it absolute here, once, and check it is really there.
+if (process.env.NODE_EXTRA_CA_CERTS) {
+  process.env.NODE_EXTRA_CA_CERTS = resolve(process.cwd(), process.env.NODE_EXTRA_CA_CERTS);
+  if (!existsSync(process.env.NODE_EXTRA_CA_CERTS)) {
+    console.error(`NODE_EXTRA_CA_CERTS points at ${process.env.NODE_EXTRA_CA_CERTS}, and there is no such file. Fix the path, or unset it if your network does not inspect HTTPS.`);
+    process.exit(1);
+  }
+}
+
 // The team repos' own components are copied into the apps that draw them, before anything is built.
 spawnSync('node', [join(root, 'scripts', 'team-components.mjs')], { stdio: 'inherit' });
 
