@@ -1,5 +1,5 @@
 import express, { type Request, type Response } from 'express';
-import { checkScreenFile, ModuleFile, type ModuleFile as ModuleFileT, ProfileFile, checkModuleFile, registryKey, ScreenFile, checkTeamComponents, type TeamComponent } from '@garage/screen-schema';
+import { checkScreenFile, ModuleFile, type ModuleFile as ModuleFileT, ProfileFile, checkModuleFile, registryKey, ScreenFile, checkTeamComponents, type TeamComponent, paramHint } from '@garage/screen-schema';
 import { hashOf, mayPublish, RegistryError, type Actor, type Registry } from '@garage/registry';
 import { tokenVerifier, type Principal } from '@garage/subgraph-kit';
 import { GraphQLError, parse, validate } from 'graphql';
@@ -143,7 +143,7 @@ export function registryApi(deps: Deps, registry: Registry, jwksUrl: string, log
       return await fillScreen(deps, { file: file.data, version: 0, hash: 'preview', minRenderer: '' }, { principal: target, token: asToken, requestId: `preview-${Date.now()}` }, client, req.body?.params, isOn, { preview: true });
     } catch (error) {
       // The studio's person is choosing params by hand, so a missing one is told with how to give it.
-      if (error instanceof GraphQLError && error.extensions?.code === 'BAD_PARAMS') throw new GraphQLError(`${error.message} Type it in the Params box, for example id=d1.`, { extensions: error.extensions });
+      if (error instanceof GraphQLError && error.extensions?.code === 'BAD_PARAMS') throw new GraphQLError(`${error.message} Type it in the Params box, for example ${paramHint(file.data.params) || 'name=value'}.`, { extensions: error.extensions });
       throw error;
     }
   }));

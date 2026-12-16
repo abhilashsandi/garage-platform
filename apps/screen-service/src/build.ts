@@ -3,7 +3,7 @@ import {
   checkScreenFile, componentTable, keepOnly, moduleOf, pruneLayout, RENDERER_VERSION, specFor, statePaths, type CheckContext, type Layout, type ModuleFile, type ProfileFile, type ScreenFile, type TeamComponent,
 } from '@garage/screen-schema';
 import { pickVersion, type Registry, type ScreenVersion } from '@garage/registry';
-import { startClientSpan, type BaseContext } from '@garage/subgraph-kit';
+import { debugGraphql, startClientSpan, type BaseContext } from '@garage/subgraph-kit';
 import type { Flags } from './flags.js';
 import type { GraphCache } from './graph.js';
 
@@ -78,9 +78,11 @@ export async function throughGateway(deps: Deps, query: string, variables: Recor
     });
     const body = (await response.json()) as { data?: Record<string, unknown> | null; errors?: { message: string; path?: (string | number)[]; extensions?: { code?: string } }[] };
     span?.end(response.status >= 500 ? new Error(`HTTP ${response.status}`) : undefined, { 'http.status_code': response.status });
+    debugGraphql({ route: 'screen service → gateway (the screen\'s own query)', query, variables, status: response.status, ms: Date.now() - started, traceId: span?.traceId, answer: body });
     return { ...body, ms: Date.now() - started, status: response.status };
   } catch (error) {
     span?.end(error);
+    debugGraphql({ route: 'screen service → gateway (the screen\'s own query)', query, variables, status: 503, ms: Date.now() - started, traceId: span?.traceId, answer: `no answer: ${error instanceof Error ? error.message : String(error)}` });
     return { data: null, errors: [{ message: error instanceof Error ? error.message : 'The gateway did not answer', extensions: { code: 'UNAVAILABLE' } }], ms: Date.now() - started, status: 503 };
   }
 }

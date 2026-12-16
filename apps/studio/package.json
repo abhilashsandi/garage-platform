@@ -19,7 +19,8 @@
     "react-dom": "catalog:",
     "tailwindcss": "catalog:",
     "@tailwindcss/postcss": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@garage/subgraph-kit": "workspace:*"
   },
   "devDependencies": {
     "typescript": "catalog:",

@@ -514,6 +514,9 @@ importers:
       '@garage/screen-schema':
         specifier: workspace:*
         version: link:../../packages/screen-schema
+      '@garage/subgraph-kit':
+        specifier: workspace:*
+        version: link:../../packages/subgraph-kit
       '@tailwindcss/postcss':
         specifier: 'catalog:'
         version: 4.3.5
@@ -566,6 +569,9 @@ importers:
       '@garage/screen-schema':
         specifier: workspace:*
         version: link:../../packages/screen-schema
+      '@garage/subgraph-kit':
+        specifier: workspace:*
+        version: link:../../packages/subgraph-kit
       '@tailwindcss/postcss':
         specifier: 'catalog:'
         version: 4.3.5

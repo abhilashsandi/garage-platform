@@ -2,7 +2,7 @@
 import { ScreenView } from '@garage/components-web';
 import './team';
 import type { AppActions, ScreenAnswer } from '@garage/renderer';
-import { components, RENDERER_VERSION, SUPPORTED_RENDERERS, type CoreType, type ScreenFile } from '@garage/screen-schema';
+import { components, RENDERER_VERSION, SUPPORTED_RENDERERS, type CoreType, type ScreenFile, paramHint } from '@garage/screen-schema';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { diffLines } from './diff';
 import { addElement, moveElement, outline, propFields, removeElement, setProp } from './edit';
@@ -56,13 +56,9 @@ export function Editor({ initial, canPublish, people }: { initial: Initial; canP
   }, [dirty]);
 
   const parsed = useMemo<{ file?: ScreenFile; error?: string }>(() => { try { return { file: JSON.parse(text) as ScreenFile }; } catch (e) { return { error: (e as Error).message }; } }, [text]);
-  // What a person types in the Params box, taken from the screen's own declaration: id=d1&search=ford, or nothing at all.
-  const paramHint = useMemo(() => {
-    const declared = Object.entries(parsed.file?.params ?? {});
-    if (declared.length === 0) return 'none needed';
-    const example = (d: { type: string; choices?: string[]; default?: string }) => (d.type === 'id' ? 'd1' : d.type === 'number' ? '1' : d.type === 'date' ? '2026-12-21' : d.type === 'choice' ? (d.choices?.[0] ?? 'a') : (d.default ?? 'text'));
-    return declared.map(([name, d]) => `${name}=${example(d as never)}`).join('&');
-  }, [parsed.file]);
+  // What a person types in the Params box, taken from the screen's own declaration, such as id=v1.
+  const declaredParams = parsed.file?.params;
+  const exampleParams = useMemo(() => paramHint(declaredParams), [declaredParams]);
   const paramHelp = Object.keys(parsed.file?.params ?? {}).length === 0 ? 'This page takes no params.' : `Needs ${Object.entries(parsed.file?.params ?? {}).filter(([, d]) => (d as { required?: boolean }).required).map(([n]) => n).join(', ') || 'nothing'}. Join several with &.`;
   const { meta, versions, audit } = data;
   const current = versions.find((v) => v.version === open);
@@ -236,7 +232,7 @@ export function Editor({ initial, canPublish, people }: { initial: Initial; canP
             <div className="flex flex-col"><label htmlFor="renderer" className="text-sm font-semibold">App version</label>
               <select id="renderer" value={renderer} onChange={(e) => setRenderer(e.target.value)} className="min-h-11 rounded-sm border border-muted bg-surface px-2">{[...SUPPORTED_RENDERERS].reverse().map((r) => <option key={r} value={r}>{r}{r === RENDERER_VERSION ? ' (current)' : ' (older)'}</option>)}</select></div>
             <div className="flex flex-col"><label htmlFor="pp" className="text-sm font-semibold">Params</label>
-              <input id="pp" value={params} onChange={(e) => setParams(e.target.value)} placeholder={paramHint} aria-describedby="pp-help" className="min-h-11 w-64 rounded-sm border border-muted bg-surface px-2" /><span id="pp-help" className="text-xs text-muted">{paramHelp}</span></div>
+              <input id="pp" value={params} onChange={(e) => setParams(e.target.value)} placeholder={exampleParams || 'none needed'} aria-describedby="pp-help" className="min-h-11 w-64 rounded-sm border border-muted bg-surface px-2" /><span id="pp-help" className="text-xs text-muted">{paramHelp}</span></div>
           </div>
           <div className="min-h-64 rounded-sm border border-line bg-paper p-md">
             {!preview ? <p className="text-muted">Loading the preview…</p> : 'error' in preview ? <p role="alert" className="text-danger">{preview.error}</p> : <ScreenView screen={preview} app={noop} hrefFor={hrefFor} />}

@@ -1,6 +1,7 @@
 import express from 'express';
 import { createServer, type Server } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { debugGraphql, debugHttp, debugOn } from './debug.js';
 import { checkAnswer, compareRoutes, routesInApp, routesInContract } from './contract.js';
 import { startClientSpan, startServerSpan, startTracing, tracingMiddleware } from './tracing.js';
 
@@ -78,3 +79,62 @@ describe('the contract helpers', () => {
     expect(checkAnswer(doc as never, 'get', '/things', 500, {})[0]).toContain('no 500 answer');
   });
 });
+
+describe('the debug level', () => {
+  afterEach(() => { delete process.env.GARAGE_DEBUG; delete process.env.GARAGE_DEBUG_MAX; vi.restoreAllMocks(); });
+  const call = { route: 'web → gateway', query: 'query Screen($id: ID!) {\n  screen(id: $id) { id }\n}', variables: { id: 'a.b', token: 'abc123', nested: { password: 'p' } }, status: 200, ms: 12, answer: { data: { screen: { id: 'a.b' } } }, traceId: 'trace1' };
+
+  it('prints nothing unless it is switched on', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    debugGraphql(call);
+    debugHttp({ route: 'x', method: 'GET', path: '/y', status: 200, ms: 1, answer: {} });
+    expect(log).not.toHaveBeenCalled();
+    expect(debugOn('graphql')).toBe(false);
+  });
+
+  it('switches graphql, http, or both on by name', () => {
+    process.env.GARAGE_DEBUG = 'graphql';
+    expect([debugOn('graphql'), debugOn('http')]).toEqual([true, false]);
+    process.env.GARAGE_DEBUG = 'http';
+    expect([debugOn('graphql'), debugOn('http')]).toEqual([false, true]);
+    process.env.GARAGE_DEBUG = 'all';
+    expect([debugOn('graphql'), debugOn('http')]).toEqual([true, true]);
+  });
+
+  it('shows the query on one line, the variables and the answer, and hides secrets', () => {
+    process.env.GARAGE_DEBUG = 'graphql';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    debugGraphql(call);
+    const out = String(log.mock.calls[0]?.[0]);
+    expect(out).toContain('web → gateway');
+    expect(out).toContain('200   12 ms   trace trace1');
+    expect(out).toContain('query Screen($id: ID!) { screen(id: $id) { id } }');
+    expect(out).toContain('"id":"a.b"');
+    expect(out).toContain('"token":"«hidden»"');
+    expect(out).toContain('"password":"«hidden»"');
+    expect(out).not.toContain('abc123');
+    expect(out).toContain('{"data":{"screen":{"id":"a.b"}}}');
+  });
+
+  it('says plainly when a call failed or was refused, and lists the errors', () => {
+    process.env.GARAGE_DEBUG = 'graphql';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    debugGraphql({ ...call, status: 503, answer: { errors: [{ message: 'The service did not answer.' }] } });
+    debugGraphql({ ...call, status: 401 });
+    expect(String(log.mock.calls[0]?.[0])).toContain('503 FAILED');
+    expect(String(log.mock.calls[0]?.[0])).toContain('errors     ["The service did not answer."]');
+    expect(String(log.mock.calls[1]?.[0])).toContain('401 refused');
+  });
+
+  it('cuts a long answer and says how to see more', () => {
+    process.env.GARAGE_DEBUG = 'http';
+    process.env.GARAGE_DEBUG_MAX = '300';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    debugHttp({ route: 'subgraph → service', method: 'GET', path: '/orders?first=5', status: 200, ms: 3, answer: { rows: 'x'.repeat(2000) } });
+    const out = String(log.mock.calls[0]?.[0]);
+    expect(out).toContain('GET /orders?first=5');
+    expect(out).toMatch(/more characters; GARAGE_DEBUG_MAX raises the limit/);
+    expect(out.length).toBeLessThan(700);
+  });
+});
+

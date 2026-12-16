@@ -1,5 +1,6 @@
 import { RENDERER_VERSION } from '@garage/screen-schema';
 import type { Me, ScreenAnswer } from '@garage/renderer';
+import { debugGraphql } from '@garage/subgraph-kit/debug';
 import { cookies, headers } from 'next/headers';
 
 export const COOKIE = 'garage_token';
@@ -26,12 +27,21 @@ export async function ask<T>(query: string, variables: Record<string, unknown>):
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) throw new GatewayError('SIGN_IN_REQUIRED', 'Sign in first.');
   let body: { data?: T | null; errors?: { message: string; extensions?: { code?: string } }[] };
+  const started = Date.now();
+  let status = 0;
   try {
     const response = await fetch(gateway(), { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ query, variables }), cache: 'no-store', signal: AbortSignal.timeout(9000) });
-    if (response.status === 401) throw new GatewayError('SIGN_IN_REQUIRED', 'Sign in first.');
+    status = response.status;
+    if (response.status === 401) {
+      debugGraphql({ route: 'web → gateway', query, variables, status, ms: Date.now() - started, traceId: response.headers.get('x-trace-id') ?? undefined, answer: 'signed out' });
+      throw new GatewayError('SIGN_IN_REQUIRED', 'Sign in first.');
+    }
     body = (await response.json()) as typeof body;
+    // The page is drawn on the server, so its queries never show in the browser. With GARAGE_DEBUG they show here.
+    debugGraphql({ route: 'web → gateway', query, variables, status, ms: Date.now() - started, traceId: response.headers.get('x-trace-id') ?? undefined, answer: body });
   } catch (error) {
     if (error instanceof GatewayError) throw error;
+    debugGraphql({ route: 'web → gateway', query, variables, status: status || 503, ms: Date.now() - started, answer: `no answer: ${error instanceof Error ? error.message : String(error)}` });
     throw new GatewayError('UNAVAILABLE', 'The service did not answer.');
   }
   if (!body.data) {

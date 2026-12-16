@@ -49,6 +49,8 @@ export const ParamDef = z.strictObject({
   required: z.boolean().optional(),
   default: z.string().optional(),
   choices: z.array(z.string()).optional(),
+  /** A value that works, shown as the hint in the studio's Params box, such as an id that exists. */
+  example: z.string().max(60).optional(),
 });
 
 export const RESERVED_STATE = ['form', 'params', 'problems', 'errors', 'me'] as const;

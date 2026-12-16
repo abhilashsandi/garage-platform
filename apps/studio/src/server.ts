@@ -1,3 +1,4 @@
+import { debugHttp } from '@garage/subgraph-kit/debug';
 import { cookies } from 'next/headers';
 
 export const COOKIE = 'garage_studio_token';
@@ -28,12 +29,19 @@ export async function whoami() {
 /** A call to the registry as the signed-in person. */
 export async function registry<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<{ ok: boolean; status: number; data: T }> {
   const t = await token();
+  const started = Date.now();
   const response = await fetch(`${screensUrl()}/registry${path}`, {
     method: init.method ?? 'GET', cache: 'no-store',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${t ?? ''}` },
     ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
     signal: AbortSignal.timeout(15_000),
   }).catch(() => undefined);
-  if (!response) return { ok: false, status: 503, data: { message: 'The screen service did not answer.' } as T };
-  return { ok: response.ok, status: response.status, data: (await response.json().catch(() => ({}))) as T };
+  if (!response) {
+    debugHttp({ route: 'studio → screen service', method: init.method ?? 'GET', path: `/registry${path}`, status: 503, ms: Date.now() - started, request: init.body, answer: 'no answer' });
+    return { ok: false, status: 503, data: { message: 'The screen service did not answer.' } as T };
+  }
+  const data = (await response.json().catch(() => ({}))) as T;
+  // The studio draws on the server too: with GARAGE_DEBUG=http (or all) each registry call shows here.
+  debugHttp({ route: 'studio → screen service', method: init.method ?? 'GET', path: `/registry${path}`, status: response.status, ms: Date.now() - started, request: init.body, answer: data });
+  return { ok: response.ok, status: response.status, data };
 }

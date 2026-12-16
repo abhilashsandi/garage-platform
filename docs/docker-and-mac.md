@@ -47,6 +47,37 @@ Pulling base images (`node:24-alpine`, DynamoDB, Jaeger) uses Docker Desktop's o
 
 `npm run docker:dev` starts the same containers with Compose's watch mode: save a file and the service restarts, a page redraws, a shared package is rebuilt inside its container, and a saved screen in a team repo is published again. It does not check types. It uses the same ports and stored data, so it runs one or the other.
 
+## Seeing the GraphQL calls (debug level)
+
+A page is drawn on the **server**: the website's Next.js server asks the gateway, and the screen service asks the gateway again for the screen's own query. The browser's network tab sees none of that. Switch on the debug level and the calls are printed in the log of the service that makes them:
+
+```bash
+npm run docker:dev -- --debug          # GraphQL: queries, variables and answers
+npm run docker:dev -- --debug=all      # also the REST calls (studio to the registry, a subgraph to its service)
+npm run docker:debug                   # the same as --debug
+```
+
+(`GARAGE_DEBUG=graphql npm run docker:dev` does the same. `GARAGE_DEBUG_MAX=6000` shows longer answers; the default cuts each at 2000 characters.)
+
+What you see, for one page open (shortened):
+
+```text
+web-1      | ┌ graphql  web → gateway   200   124 ms   trace 5ead3d5819dd84319a130bbab2f4d462
+web-1      | │ query      query Screen($id: ID!, $params: JSON, $ctx: ClientContext!) { screen(id: $id, params: $params, ctx: $ctx) { id version … } }
+web-1      | │ variables  {"id":"vehicles.detail","params":{"id":"v1"},"ctx":{"app":"garage-web","platform":"web", …}}
+web-1      | └ answer     {"data":{"screen":{"id":"vehicles.detail","version":3,"layout":{…},"data":{"vehicle":{…}}}}}
+screens-1  | ┌ graphql  screen service → gateway (the screen's own query)   200   55 ms   trace 5ead…
+screens-1  | │ query      query ($id: ID!) { vehicle(id: $id) { id version name … recalls(first: 5) { … } } }
+screens-1  | │ variables  {"id":"v1"}
+screens-1  | └ answer     {"data":{"vehicle":{"id":"v1", …}}}
+vehicles-graph-1 | ┌ http     subgraph → service   GET /vehicles/v1   200   7 ms   trace 5ead…   (with --debug=all)
+```
+
+- **Who prints what:** `web` prints its own queries and the browser's calls to `/api/graphql` (an action, a form). `screens` prints each screen's stored query, its `check` and its mutation. With `--debug=all`, `studio` prints its registry calls and each team's graph prints its calls to its service.
+- **Follow one page:** every block has the trace id. Search for it in the logs, or paste it into Jaeger (http://127.0.0.1:16686).
+- **What is hidden:** headers are never printed, and a value under a key named like `token`, `password`, `secret` or `cookie` shows as `«hidden»`. Everything else in a query's variables and answers is printed, licence numbers included, so use it on your own computer only.
+- **What is not shown:** the gateway's own work between the subgraphs (see the trace for that).
+
 ## Memory
 
 The images need about 6 GB while building. Docker Desktop: Settings, Resources, Memory.

@@ -1,9 +1,31 @@
 {
-  "name": "@garage/web", "version": "0.1.0", "type": "module", "private": true,
-  "scripts": { "build": "next build", "start": "next start -p 5200", "dev": "next dev -p 5200", "test": "vitest run --passWithNoTests" },
-  "dependencies": {
-    "@garage/components-web": "workspace:*", "@garage/design-tokens": "workspace:*", "@garage/renderer": "workspace:*", "@garage/screen-schema": "workspace:*",
-    "next": "catalog:", "react": "catalog:", "react-dom": "catalog:", "tailwindcss": "catalog:", "@tailwindcss/postcss": "catalog:"
+  "name": "@garage/web",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "start": "next start -p 5200",
+    "dev": "next dev -p 5200",
+    "test": "vitest run --passWithNoTests"
   },
-  "devDependencies": { "typescript": "catalog:", "vitest": "catalog:", "@types/node": "catalog:", "@types/react": "catalog:", "@types/react-dom": "catalog:" }
+  "dependencies": {
+    "@garage/components-web": "workspace:*",
+    "@garage/design-tokens": "workspace:*",
+    "@garage/renderer": "workspace:*",
+    "@garage/screen-schema": "workspace:*",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "@tailwindcss/postcss": "catalog:",
+    "@garage/subgraph-kit": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:"
+  }
 }

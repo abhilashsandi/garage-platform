@@ -10,7 +10,14 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const projects = resolve(root, '..');
-const [command = 'up', ...rest] = process.argv.slice(2);
+const [command = 'up', ...restWithDebug] = process.argv.slice(2);
+
+// `--debug` shows what services say to each other (the GraphQL queries and their answers); `--debug=all` adds the REST
+// calls; `--debug=graphql,http` picks. A page drawn on the server makes its calls where the browser cannot see them.
+const debugFlag = restWithDebug.find((a) => a === '--debug' || a.startsWith('--debug='));
+const rest = restWithDebug.filter((a) => a !== debugFlag);
+if (debugFlag) process.env.GARAGE_DEBUG = debugFlag.includes('=') ? debugFlag.split('=')[1] : 'graphql';
+if (process.env.GARAGE_DEBUG) console.log(`Debug output on: ${process.env.GARAGE_DEBUG}. The calls between services are printed in the log of the service that makes them.`);
 
 // A company certificate file may be given as a relative path. Each repo's compose file reads it from its own folder,
 // so a relative path would point at a different place in each repo and the build of a team's image would fail with

@@ -16,6 +16,7 @@
     "packages:pack": "node scripts/pack.mjs",
     "docker:up": "node scripts/docker.mjs up",
     "docker:dev": "node scripts/docker.mjs dev",
+    "docker:debug": "node scripts/docker.mjs dev --debug",
     "docker:tools": "node scripts/docker.mjs tools",
     "docker:platform": "node scripts/docker.mjs platform",
     "docker:down": "node scripts/docker.mjs down",

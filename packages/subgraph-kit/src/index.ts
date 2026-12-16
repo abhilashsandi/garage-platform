@@ -7,6 +7,7 @@ import { GraphQLError, type DocumentNode } from 'graphql';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
+import { debugHttp } from './debug.js';
 import { startClientSpan, tracingMiddleware } from './tracing.js';
 import pino, { type Logger } from 'pino';
 
@@ -151,6 +152,7 @@ export async function startSubgraph<Ctx extends BaseContext = BaseContext>(optio
 /** Calls a backend with a time limit. A slow backend is an answer, not a hang. */
 export async function callBackend<T>(url: string, init: { method?: string; body?: unknown; token?: string; tenant?: string; headers?: Record<string, string>; timeoutMs?: number; trace?: string | undefined } = {}): Promise<{ ok: true; data: T } | { ok: false; status: number; message: string; problems?: { field: string; message: string }[] }> {
   // A span for this call, a child of the caller's; the header carries it to the service.
+  const started = Date.now();
   const client = init.trace ? startClientSpan(`${init.method ?? 'GET'} ${new URL(url).pathname.replace(/\/[^/]*\d[^/]*/g, '/:id')}`, init.trace, { 'http.url': new URL(url).origin }) : undefined;
   try {
     const response = await fetch(url, {
@@ -162,6 +164,7 @@ export async function callBackend<T>(url: string, init: { method?: string; body?
     const text = await response.text();
     client?.end(response.status >= 500 ? new Error(`HTTP ${response.status}`) : undefined, { 'http.status_code': response.status });
     const json = text ? (JSON.parse(text) as unknown) : undefined;
+    debugHttp({ route: 'subgraph → service', method: init.method ?? 'GET', path: new URL(url).pathname + new URL(url).search, status: response.status, ms: Date.now() - started, request: init.body, answer: json, traceId: client?.traceId });
     if (!response.ok) {
       const body = (json ?? {}) as { message?: string; problems?: { field: string; message: string }[] };
       return { ok: false, status: response.status, message: body.message ?? `The service answered ${response.status}`, ...(body.problems ? { problems: body.problems } : {}) };
@@ -177,3 +180,4 @@ export { buildSubgraphSchema };
 
 export * from './tracing.js';
 export * from './contract.js';
+export * from './debug.js';
