@@ -68,6 +68,19 @@ async function jobsFinished(seconds = 240) {
 }
 
 console.log(domains.length ? `Starting the platform with: ${domains.join(', ')}` : 'Starting the platform only.');
+
+// Fail in seconds what would otherwise fail after a long build: a network that inspects HTTPS, a certificate that
+// does not reach an image. GARAGE_SKIP_PREFLIGHT=1 skips it.
+if (['up', 'dev', 'tools', 'platform'].includes(command) && process.env.GARAGE_SKIP_PREFLIGHT !== '1') {
+  const { preflight } = await import('./preflight.mjs');
+  const problems = preflight({ repos: [root, ...domains.map((d) => join(projects, d))], certFile: process.env.NODE_EXTRA_CA_CERTS });
+  if (problems.length > 0) {
+    for (const p of problems) console.error(`\n✗ ${p}`);
+    console.error('\nStopped before building, so you do not wait for a build that cannot finish. Fix the above and run the same command again.');
+    process.exit(1);
+  }
+  console.log('✓ Pre-flight: the npm registry is reachable from this computer and from a container' + (process.env.NODE_EXTRA_CA_CERTS ? ', and the company certificate reaches every image.' : '.'));
+}
 switch (command) {
   case 'up':
   case 'tools':

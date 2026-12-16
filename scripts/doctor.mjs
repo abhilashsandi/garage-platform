@@ -58,6 +58,15 @@ if (process.env.NODE_EXTRA_CA_CERTS) {
 }
 else warn('NODE_EXTRA_CA_CERTS is not set', 'Only needed on a network that inspects HTTPS. If a build stops with SELF_SIGNED_CERT_IN_CHAIN, set it to your company root certificate file.');
 
+// The same quick checks docker:up makes before a long build.
+if (process.env.GARAGE_SKIP_PREFLIGHT !== '1') {
+  const { preflight } = await import('./preflight.mjs');
+  const repos = [root, ...readdirSync(projects).filter((d) => d.startsWith('garage-') && d !== 'garage-platform' && existsSync(join(projects, d, 'docker-compose.yml'))).map((d) => join(projects, d))];
+  const problems = preflight({ repos, certFile: process.env.NODE_EXTRA_CA_CERTS });
+  if (problems.length === 0) ok('A build can reach the npm registry, from this computer and from a container');
+  for (const p of problems) fail(p.split('\n')[0], p.split('\n').slice(1).join('\n    ').trim() || undefined);
+}
+
 // Ports: free, or already ours
 const ports = [[5200, 'web'], [5250, 'phone app in a browser'], [5300, 'studio'], [5400, 'gateway'], [5410, 'screen service'], [5420, 'flags'], [5430, 'sign-in'], [5440, 'DynamoDB'], [16686, 'Jaeger (traces)'], [5520, 'vehicles database'], [5620, 'upkeep database'], [5500, 'vehicles graph'], [5510, 'vehicles service'], [5600, 'upkeep graph'], [5610, 'upkeep service']];
 const ours = docker.status === 0 ? run('docker', ['ps', '--filter', 'name=garage-', '--format', '{{.Ports}}']).stdout : '';

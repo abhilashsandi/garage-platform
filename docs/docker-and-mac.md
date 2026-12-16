@@ -38,7 +38,8 @@ A build that stops with `npm error code SELF_SIGNED_CERT_IN_CHAIN` is on a netwo
    ```bash
    docker run --rm -v "$NODE_EXTRA_CA_CERTS":/ca.pem:ro -e NODE_EXTRA_CA_CERTS=/ca.pem node:24-alpine node -e "fetch('https://registry.npmjs.org/').then(r=>console.log(r.status))"
    ```
-4. **Run `npm run docker:dev` or `docker:up` again** in that terminal. The variable does not carry to another terminal or to VS Code's, so export it again there, or put the line in `~/.zshrc`.
+4. **You no longer have to wait to find out.** `docker:up`, `docker:dev` and `npm run doctor` run a pre-flight check first, in a few seconds. It tries the npm registry from this computer and from a container, with your certificate file, and checks that every Dockerfile's certificate secret has the name its compose file passes. If something is wrong it stops with what to do, before any build starts. `GARAGE_SKIP_PREFLIGHT=1` skips it.
+5. **Run `npm run docker:dev` or `docker:up` again** in that terminal. The variable does not carry to another terminal or to VS Code's, so export it again there, or put the line in `~/.zshrc`.
 
 Pulling base images (`node:24-alpine`, DynamoDB, Jaeger) uses Docker Desktop's own trust of the Mac's keychain, so it usually works without this.
 
