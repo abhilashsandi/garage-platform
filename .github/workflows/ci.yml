@@ -48,7 +48,7 @@ jobs:
         run: |
           gh repo clone "${{ github.repository_owner }}/garage-vehicles" garage-vehicles || true
           gh repo clone "${{ github.repository_owner }}/garage-upkeep" garage-upkeep || true
-        # The team repos are private: the built-in token cannot read them. Add a secret TEAM_REPOS_TOKEN (read
+        # The team repos are public, so the built-in token can clone them. If they are made private, add a secret TEAM_REPOS_TOKEN (read
         # access to garage-vehicles and garage-upkeep) and the stack test runs here too.
         env: { GH_TOKEN: '${{ secrets.TEAM_REPOS_TOKEN || secrets.GITHUB_TOKEN }}' }
       - name: Start the stack and run the API tests

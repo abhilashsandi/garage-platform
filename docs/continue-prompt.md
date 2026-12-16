@@ -107,7 +107,7 @@ Two line-by-line reviews by a second model (against the spec, then against the f
 | `/exchange` is protected by a shared secret | A real provider authenticates the gateway as a client |
 | `TRUST_PROXY_HOPS` must match the load balancer, and the gateway must be reachable only through it | Otherwise the address in the limiter can be written by the caller |
 | One screen load spends two or three of a person's rate-limit units (the screen service's own calls count) | Raise `RATE_LIMIT` or exempt the screen service when load testing |
-| The platform's CI skips the stack test unless the secret `TEAM_REPOS_TOKEN` exists | The unit tests run, the API and browser tests do not |
+| The platform's CI runs the stack and the API tests (the team repos are public, so it can clone them), but not the browser tests | Add `npx playwright install` and `npm run e2e:browser` to the workflow to run them. If the team repos are made private again, the stack step says out loud that it was skipped, and the secret `TEAM_REPOS_TOKEN` (read access to both) brings it back |
 | Not built from the spec: token renewal while the app is in use; a typed client generated from each service's OpenAPI file | Listed in the spec |
 | Tracing covers the gateway, the screen service, the team subgraphs and the calls to the services, but not the apps (no trace starts in a browser or a phone), and a team's service spans stay local (its network is private) | On AWS use a collector next to each service; see [tracing](tracing.md) |
 | From weather-sdui, not carried over: ESLint module-boundary rules, the page-weight budget and screenshot tests, address tests for every app, a fake for the outside API, a personas test, studio undo | Useful hardening |
