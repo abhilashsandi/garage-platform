@@ -101,19 +101,20 @@ describe('the debug level', () => {
     expect([debugOn('graphql'), debugOn('http')]).toEqual([true, true]);
   });
 
-  it('shows the query on one line, the variables and the answer, and hides secrets', () => {
+  it('lays out the query, the variables and the answer, and hides secrets', () => {
     process.env.GARAGE_DEBUG = 'graphql';
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     debugGraphql(call);
     const out = String(log.mock.calls[0]?.[0]);
     expect(out).toContain('web → gateway');
     expect(out).toContain('200   12 ms   trace trace1');
-    expect(out).toContain('query Screen($id: ID!) { screen(id: $id) { id } }');
-    expect(out).toContain('"id":"a.b"');
-    expect(out).toContain('"token":"«hidden»"');
-    expect(out).toContain('"password":"«hidden»"');
+    expect(out).toContain('│   query Screen($id: ID!) {\n│     screen(id: $id) {\n│       id\n');
+    expect(out).toContain('"id": "a.b"');
+    expect(out).toContain('"token": "«hidden»"');
+    expect(out).toContain('"password": "«hidden»"');
     expect(out).not.toContain('abc123');
-    expect(out).toContain('{"data":{"screen":{"id":"a.b"}}}');
+    expect(out).toContain('{ "data": { "screen": { "id": "a.b" } } }');
+    expect(out.split('\n').slice(1).every((line) => line.startsWith('│') || line === '└')).toBe(true);
   });
 
   it('says plainly when a call failed or was refused, and lists the errors', () => {
@@ -122,8 +123,19 @@ describe('the debug level', () => {
     debugGraphql({ ...call, status: 503, answer: { errors: [{ message: 'The service did not answer.' }] } });
     debugGraphql({ ...call, status: 401 });
     expect(String(log.mock.calls[0]?.[0])).toContain('503 FAILED');
-    expect(String(log.mock.calls[0]?.[0])).toContain('errors     ["The service did not answer."]');
+    expect(String(log.mock.calls[0]?.[0])).toContain('│ errors\n│   ["The service did not answer."]');
     expect(String(log.mock.calls[1]?.[0])).toContain('401 refused');
+  });
+
+  it('opens up what does not fit on a line, and hides secrets in a body that was already text', () => {
+    process.env.GARAGE_DEBUG = 'http';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const rows = [1, 2].map((n) => ({ id: `r${n}`, title: 'a title long enough to need a line of its own here' }));
+    debugHttp({ route: 'x', method: 'POST', path: '/y', status: 200, ms: 1, request: '{"password":"abc123"}', answer: { rows } });
+    const out = String(log.mock.calls[0]?.[0]);
+    expect(out).toContain('{ "password": "«hidden»" }');
+    expect(out).not.toContain('abc123');
+    expect(out).toContain('│     "rows": [\n│       { "id": "r1", ');
   });
 
   it('cuts a long answer and says how to see more', () => {

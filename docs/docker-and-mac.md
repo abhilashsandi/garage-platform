@@ -57,21 +57,31 @@ npm run docker:dev -- --debug=all      # also the REST calls (studio to the regi
 npm run docker:debug                   # the same as --debug
 ```
 
-(`GARAGE_DEBUG=graphql npm run docker:dev` does the same. `GARAGE_DEBUG_MAX=6000` shows longer answers; the default cuts each at 2000 characters.)
+(`GARAGE_DEBUG=graphql npm run docker:dev` does the same. Queries are indented and JSON is laid out over lines. `GARAGE_DEBUG_MAX=20000` shows longer answers; the default cuts each part at 6000 characters.)
 
 What you see, for one page open (shortened):
 
 ```text
-web-1      | ┌ graphql  web → gateway   200   124 ms   trace 5ead3d5819dd84319a130bbab2f4d462
-web-1      | │ query      query Screen($id: ID!, $params: JSON, $ctx: ClientContext!) { screen(id: $id, params: $params, ctx: $ctx) { id version … } }
-web-1      | │ variables  {"id":"vehicles.detail","params":{"id":"v1"},"ctx":{"app":"garage-web","platform":"web", …}}
-web-1      | └ answer     {"data":{"screen":{"id":"vehicles.detail","version":3,"layout":{…},"data":{"vehicle":{…}}}}}
-screens-1  | ┌ graphql  screen service → gateway (the screen's own query)   200   55 ms   trace 5ead…
-screens-1  | │ query      query ($id: ID!) { vehicle(id: $id) { id version name … recalls(first: 5) { … } } }
-screens-1  | │ variables  {"id":"v1"}
-screens-1  | └ answer     {"data":{"vehicle":{"id":"v1", …}}}
-vehicles-graph-1 | ┌ http     subgraph → service   GET /vehicles/v1   200   7 ms   trace 5ead…   (with --debug=all)
+web-1  | ┌ graphql  web → gateway   200   124 ms   trace 5ead3d5819dd84319a130bbab2f4d462
+web-1  | │ query
+web-1  | │   query Screen($id: ID!, $params: JSON, $ctx: ClientContext!) {
+web-1  | │     screen(id: $id, params: $params, ctx: $ctx) {
+web-1  | │       id
+web-1  | │       …
+web-1  | │ variables
+web-1  | │   {
+web-1  | │     "id": "vehicles.detail",
+web-1  | │     "params": { "id": "v1" },
+web-1  | │     …
+web-1  | │ answer
+web-1  | │   {
+web-1  | │     "data": {
+web-1  | │       "screen": {
+web-1  | │         …
+web-1  | └
 ```
+
+The screen service prints the screen's own query the same way, and with `--debug=all` a team's graph prints its REST call. To follow one service without the other logs in between: `docker logs -f garage-web-1` (or `garage-screens-1`).
 
 - **Who prints what:** `web` prints its own queries and the browser's calls to `/api/graphql` (an action, a form). `screens` prints each screen's stored query, its `check` and its mutation. With `--debug=all`, `studio` prints its registry calls and each team's graph prints its calls to its service.
 - **Follow one page:** every block has the trace id. Search for it in the logs, or paste it into Jaeger (http://127.0.0.1:16686).

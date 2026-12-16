@@ -9,9 +9,11 @@
  * `npm run docker:dev -- --debug` turns on graphql; `--debug=all` both. A server-rendered page makes its calls on the
  * server, where the browser's network tab cannot see them. This is where they show.
  *
- * It has no dependencies, so the Next.js apps can import it (`@garage/subgraph-kit/debug`) without the rest of the kit.
+ * It needs only `graphql`, so the Next.js apps can import it (`@garage/subgraph-kit/debug`) without the rest of the kit.
  * A token, password, secret or cookie in a value is hidden. Headers are never printed.
  */
+import { parse, print } from 'graphql';
+
 export type DebugKind = 'graphql' | 'http';
 
 const names = () => String(process.env['GARAGE_DEBUG'] ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -21,19 +23,48 @@ export const debugOn = (kind: DebugKind): boolean => {
 };
 
 const SECRET = /token|password|secret|authorization|cookie/i;
-const MAX = () => Math.max(200, Number(process.env['GARAGE_DEBUG_MAX'] ?? 2000) || 2000);
+const MAX = () => Math.max(200, Number(process.env['GARAGE_DEBUG_MAX'] ?? 6000) || 6000);
+const WIDTH = 100;
 
-const show = (value: unknown, limit: number): string => {
-  let text: string;
-  try {
-    text = typeof value === 'string' ? value : JSON.stringify(value, (key, v) => (SECRET.test(key) ? '«hidden»' : v)) ?? '';
-  } catch {
-    text = String(value);
-  }
-  return text.length > limit ? `${text.slice(0, limit)} … (${text.length - limit} more characters; GARAGE_DEBUG_MAX raises the limit)` : text;
+/** JSON laid out for reading: an object or a list stays on one line when it fits there, and opens up when it does not. */
+const layout = (value: unknown, indent = ''): string => {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  const list = Array.isArray(value);
+  const inner = `${indent}  `;
+  const items = Object.entries(value).map(([key, v]) => `${list ? '' : `${JSON.stringify(key)}: `}${layout(v, inner)}`);
+  const [open, close] = list ? ['[', ']'] : ['{', '}'];
+  if (!items.length) return `${open}${close}`;
+  const line = list ? `[${items.join(', ')}]` : `{ ${items.join(', ')} }`;
+  if (!line.includes('\n') && indent.length + line.length <= WIDTH) return line;
+  return `${open}\n${items.map((item) => inner + item).join(',\n')}\n${indent}${close}`;
 };
 
-const squash = (query: string) => query.replace(/\s+/g, ' ').trim();
+const format = (value: unknown): string => {
+  try {
+    // A body that was sent is already text: read it back, so that it is laid out and its secrets are hidden too.
+    const data: unknown = typeof value === 'string' && /^\s*[[{]/.test(value) ? JSON.parse(value) : value;
+    if (typeof data === 'string') return data;
+    return layout(JSON.parse(JSON.stringify(data, (key, v) => (SECRET.test(key) ? '«hidden»' : v)) ?? 'null'));
+  } catch {
+    return String(value);
+  }
+};
+
+const formatQuery = (query: string): string => {
+  try {
+    return print(parse(query));
+  } catch {
+    return query.trim(); // not valid GraphQL: show it as it was sent
+  }
+};
+
+/** One named part of a block, every line of it marked so that it can be told from other services' lines. */
+const part = (name: string, text: string): string[] => {
+  const limit = MAX();
+  const cut = text.length > limit ? `${text.slice(0, limit)}\n… (${text.length - limit} more characters; GARAGE_DEBUG_MAX raises the limit)` : text;
+  return [`│ ${name}`, ...cut.split('\n').map((line) => `│   ${line}`)];
+};
+
 const word = (status: number) => (status >= 500 ? `${status} FAILED` : status >= 400 ? `${status} refused` : String(status));
 
 export interface GraphqlCall {
@@ -50,14 +81,14 @@ export interface GraphqlCall {
 
 export function debugGraphql(call: GraphqlCall): void {
   if (!debugOn('graphql')) return;
-  const limit = MAX();
   const errors = (call.answer as { errors?: { message: string }[] } | undefined)?.errors;
   const lines = [
     `┌ graphql  ${call.route}   ${word(call.status)}   ${call.ms} ms${call.traceId ? `   trace ${call.traceId}` : ''}`,
-    `│ query      ${show(squash(call.query), limit)}`,
-    `│ variables  ${show(call.variables ?? {}, limit)}`,
-    ...(errors?.length ? [`│ errors     ${show(errors.map((e) => e.message), limit)}`] : []),
-    `└ answer     ${show(call.answer ?? '(no answer)', limit)}`,
+    ...part('query', formatQuery(call.query)),
+    ...part('variables', format(call.variables ?? {})),
+    ...(errors?.length ? part('errors', format(errors.map((e) => e.message))) : []),
+    ...part('answer', format(call.answer ?? '(no answer)')),
+    '└',
   ];
   console.log(lines.join('\n'));
 }
@@ -75,11 +106,11 @@ export interface HttpCall {
 
 export function debugHttp(call: HttpCall): void {
   if (!debugOn('http')) return;
-  const limit = MAX();
   const lines = [
     `┌ http     ${call.route}   ${call.method} ${call.path}   ${word(call.status)}   ${call.ms} ms${call.traceId ? `   trace ${call.traceId}` : ''}`,
-    ...(call.request === undefined ? [] : [`│ sent       ${show(call.request, limit)}`]),
-    `└ answer     ${show(call.answer ?? '(no answer)', limit)}`,
+    ...(call.request === undefined ? [] : part('sent', format(call.request))),
+    ...part('answer', format(call.answer ?? '(no answer)')),
+    '└',
   ];
   console.log(lines.join('\n'));
 }
