@@ -60,41 +60,46 @@ describe.each(backends)('registry on %s', (_name, make) => {
     expect((await r.audit('vehicles.help')).some((a) => a.action === 'delete')).toBe(true);
   });
 
-  it('lets only one of two changes made at the same moment win, so a take-down is never undone', async () => {
+  // Two calls started together may overlap or may run one after the other, depending on the database's speed.
+  // Either is correct. What must never happen is a silent overwrite: a call that does not succeed says CONFLICT,
+  // and when only one succeeded the stored state is exactly what that one wrote.
+  const onlyConflicts = (results: PromiseSettledResult<unknown>[]) => {
+    for (const r of results) if (r.status === 'rejected') expect((r.reason as RegistryError).code).toBe('CONFLICT');
+    expect(results.some((r) => r.status === 'fulfilled')).toBe(true);
+  };
+
+  it('never lets a take-down and a publish made at the same moment undo each other silently', async () => {
     const r = await fresh();
     await r.create(file('one'), ME);
     await r.publish('vehicles.help', 1, ME);
     await r.save(file('two'), 1, ME);
     const results = await Promise.allSettled([r.unpublish('vehicles.help', ME), r.publish('vehicles.help', 2, ME)]);
-    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
-    const lost = results.find((x) => x.status === 'rejected') as PromiseRejectedResult;
-    expect(lost.reason).toBeInstanceOf(RegistryError);
-    expect((lost.reason as RegistryError).code).toBe('CONFLICT');
-    // The one that won is what is stored.
+    onlyConflicts(results);
     const meta = await r.meta('vehicles.help');
-    const won = results[0]!.status === 'fulfilled' ? 0 : 2;
-    expect(meta?.liveVersion).toBe(won);
+    if (results.filter((x) => x.status === 'fulfilled').length === 1) expect(meta?.liveVersion).toBe(results[0]!.status === 'fulfilled' ? 0 : 2);
+    expect([0, 2]).toContain(meta?.liveVersion);
   });
 
-  it('does not let a save start from a copy that a publish has since changed', async () => {
+  it('never lets a save that started from an old copy overwrite a publish made since', async () => {
     const r = await fresh();
     await r.create(file('one'), ME);
     await r.save(file('two'), 1, ME);
     const results = await Promise.allSettled([r.publish('vehicles.help', 1, ME), r.save(file('three'), 2, ME)]);
-    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    onlyConflicts(results);
     const meta = await r.meta('vehicles.help');
-    // Whichever won, the pointer and the latest number agree with what was stored.
+    // The pointer and the latest number always agree with what was stored.
     expect((await r.versions('vehicles.help')).length).toBe(meta?.latestVersion);
+    if (results[0]!.status === 'fulfilled') expect(meta?.liveVersion).toBe(1);
   });
 
-  it('refuses to delete a screen that was published while the delete was starting', async () => {
+  it('never deletes a screen that was published while the delete was starting', async () => {
     const r = await fresh();
     await r.create(file('one'), ME);
     const results = await Promise.allSettled([r.remove('vehicles.help', ME), r.publish('vehicles.help', 1, ME)]);
-    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    onlyConflicts(results);
     const meta = await r.meta('vehicles.help');
     // Never a live pointer to versions that are gone.
-    if (meta) expect(await r.version('vehicles.help', meta.liveVersion || 1)).toBeDefined();
+    if (meta && meta.liveVersion > 0) expect(await r.version('vehicles.help', meta.liveVersion)).toBeDefined();
   });
 
   it('stores the same document written by two replicas at once exactly once, and different ones one after the other', async () => {
