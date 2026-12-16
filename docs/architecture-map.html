@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garage architecture map</title>
+<meta name="claude:search" content="A one-page architecture map of the Garage server-driven UI proof of concept. It shows the three repositories (platform, vehicles, upkeep), the web, studio and phone apps, the gateway, the screen service, the databases and the outside lookups, with the request path and the publish path drawn as arrows. Also called a system diagram or service map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: cool paper ground, ink text, one colour per repository (teal platform, blue vehicles, violet upkeep).
+   Layout: the platform on top as one region, the two team repos below it, a trunk line between them for publishing. */
+:root {
+  --ground: #eef2f5;
+  --panel: #ffffff;
+  --ink: #17212b;
+  --muted: #5a6876;
+  --line: #9aa8b5;
+  --plat: #0d6b6e;
+  --plat-tint: #dff0f0;
+  --veh: #2b59b8;
+  --veh-tint: #e1e9f8;
+  --upk: #7b3fa3;
+  --upk-tint: #ece1f4;
+  --ext-tint: #f3f4f6;
+  --display: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #10161c; --panel: #18212a; --ink: #e6ecf1; --muted: #9bacba; --line: #5d6e7d;
+    --plat: #4fc1c4; --plat-tint: #12302f; --veh: #7ea3f0; --veh-tint: #17264a;
+    --upk: #c18ae6; --upk-tint: #2c1c3b; --ext-tint: #1f2830; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #10161c; --panel: #18212a; --ink: #e6ecf1; --muted: #9bacba; --line: #5d6e7d;
+  --plat: #4fc1c4; --plat-tint: #12302f; --veh: #7ea3f0; --veh-tint: #17264a;
+  --upk: #c18ae6; --upk-tint: #2c1c3b; --ext-tint: #1f2830; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.55 var(--display); }
+main { max-width: 1240px; margin: 0 auto; padding: 28px 16px 56px; display: grid; gap: 28px; }
+h1 { margin: 0; font-size: 1.9rem; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { margin: 0 0 10px; font-size: 1.1rem; font-weight: 600; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 70ch; margin-top: 6px; }
+.stamp { font: 12px var(--mono); color: var(--muted); margin-top: 10px; }
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.scroll { overflow-x: auto; }
+svg { display: block; min-width: 880px; width: 100%; height: auto; }
+figcaption { color: var(--muted); font-size: 0.9rem; padding: 10px 6px 2px; max-width: 90ch; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 8px 6px 0; font-size: 0.85rem; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 8px; }
+.key svg { min-width: 0; width: 38px; height: 10px; display: inline-block; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.card ol { margin: 0; padding-left: 1.2rem; display: grid; gap: 8px; }
+.card li::marker { color: var(--muted); font-family: var(--mono); font-size: 0.85rem; }
+code { font: 0.85em var(--mono); background: var(--ground); padding: 1px 5px; border-radius: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+td:first-child { white-space: nowrap; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
+a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--plat); outline-offset: 2px; }
+
+/* the drawing */
+.region { fill: none; stroke-width: 1.5; rx: 14; }
+.region.plat { fill: var(--plat-tint); stroke: var(--plat); }
+.region.veh { fill: var(--veh-tint); stroke: var(--veh); }
+.region.upk { fill: var(--upk-tint); stroke: var(--upk); }
+.tag { font: 600 13px var(--mono); }
+.tag.plat { fill: var(--plat); } .tag.veh { fill: var(--veh); } .tag.upk { fill: var(--upk); }
+.box { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+.box.plat { stroke: var(--plat); } .box.veh { stroke: var(--veh); } .box.upk { stroke: var(--upk); }
+.box.gate { stroke-width: 2.2; }
+.box.ext { fill: var(--ext-tint); stroke-dasharray: 5 4; }
+.t { font: 600 13px var(--display); fill: var(--ink); }
+.s { font: 400 11.5px var(--mono); fill: var(--muted); }
+.edge { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.edge.pub { stroke-dasharray: 6 4; stroke: var(--plat); }
+.edge.soft { stroke: var(--muted); stroke-width: 1.2; }
+.lbl { font: 400 11.5px var(--mono); fill: var(--ink); }
+.arrow { fill: var(--ink); } .arrow.pub { fill: var(--plat); } .arrow.soft { fill: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Garage architecture map</h1>
+    <p class="lede">Three repositories, one gateway, one graph. A screen is data in a registry, so a page changes without releasing an app. This map shows who calls whom when a page opens, and how a team gets its screens in.</p>
+    <p class="stamp">Garage proof of concept · map drawn from the running stack, December 2026</p>
+  </header>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1200 830" role="img" aria-label="The web, studio and phone apps call the Hive Gateway. The gateway calls the screen service and, with a token made for each, the vehicles and upkeep subgraphs. Each subgraph calls its own service and database. The screen service reads the registry and the flags and runs each screen's own query back through the gateway. Team repositories publish screens, schemas and modules into the screen service.">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="arrow"/></marker>
+        <marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="arrow pub"/></marker>
+        <marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="arrow soft"/></marker>
+      </defs>
+
+      <!-- repositories -->
+      <rect class="region plat" x="20" y="20" width="1160" height="400"/>
+      <text class="tag plat" x="38" y="44">garage-platform</text>
+      <rect class="region veh" x="20" y="440" width="570" height="300"/>
+      <text class="tag veh" x="38" y="464">garage-vehicles</text>
+      <rect class="region upk" x="610" y="440" width="570" height="300"/>
+      <text class="tag upk" x="628" y="464">garage-upkeep</text>
+
+      <!-- platform: apps -->
+      <rect class="box plat" x="40" y="62" width="130" height="50" rx="8"/>
+      <text class="t" x="52" y="83">Web  :5200</text><text class="s" x="52" y="101">Next.js</text>
+      <rect class="box plat" x="190" y="62" width="130" height="50" rx="8"/>
+      <text class="t" x="202" y="83">Studio  :5300</text><text class="s" x="202" y="101">editor, rollouts</text>
+      <rect class="box plat" x="340" y="62" width="130" height="50" rx="8"/>
+      <text class="t" x="352" y="83">Phone  :5250</text><text class="s" x="352" y="101">Expo</text>
+
+      <!-- identity -->
+      <rect class="box plat" x="660" y="62" width="240" height="50" rx="8"/>
+      <text class="t" x="672" y="83">Sign-in stub  :5430</text><text class="s" x="672" y="101">tokens, keys, /exchange</text>
+
+      <!-- gateway and screen service -->
+      <rect class="box plat gate" x="40" y="170" width="480" height="64" rx="10"/>
+      <text class="t" x="54" y="196">Hive Gateway  :5400</text><text class="s" x="54" y="216">checks the token, limits, joins the subgraphs</text>
+      <rect class="box plat" x="660" y="170" width="240" height="64" rx="10"/>
+      <text class="t" x="672" y="196">Screen service  :5410</text><text class="s" x="672" y="216">platform subgraph + registry API</text>
+
+      <!-- registry and flags -->
+      <rect class="box plat" x="660" y="320" width="210" height="60" rx="8"/>
+      <text class="t" x="672" y="344">Registry  :5440</text><text class="s" x="672" y="364">DynamoDB, all versions</text>
+      <rect class="box plat" x="920" y="320" width="220" height="60" rx="8"/>
+      <text class="t" x="932" y="344">Flags  :5420</text><text class="s" x="932" y="364">OpenFeature + OFREP</text>
+
+      <!-- apps to gateway -->
+      <path class="edge" d="M105 112 V170" marker-end="url(#a)"/>
+      <path class="edge" d="M255 112 V170" marker-end="url(#a)"/>
+      <path class="edge" d="M405 112 V170" marker-end="url(#a)"/>
+      <text class="lbl" x="262" y="146">screen + token</text>
+
+      <!-- gateway to identity -->
+      <path class="edge soft" d="M500 170 V87 H660" marker-end="url(#as)"/>
+      <text class="lbl" x="508" y="80">keys, token swap</text>
+
+      <!-- gateway and screen service -->
+      <path class="edge" d="M520 190 H660" marker-end="url(#a)"/>
+      <text class="lbl" x="530" y="183">screen, runAction</text>
+      <path class="edge" d="M660 214 H520" marker-end="url(#a)"/>
+      <text class="lbl" x="546" y="230">stored query</text>
+
+      <!-- screen service to registry and flags -->
+      <path class="edge" d="M780 234 V320" marker-end="url(#a)"/>
+      <text class="lbl" x="788" y="282">versions, live pointer</text>
+      <path class="edge soft" d="M900 202 H1030 V320" marker-end="url(#as)"/>
+      <text class="lbl" x="1038" y="262">flag on?</text>
+
+      <!-- gateway to team subgraphs -->
+      <path class="edge" d="M200 234 V482" marker-end="url(#a)"/>
+      <text class="lbl" x="210" y="336">a token made for</text><text class="lbl" x="210" y="352">this subgraph only</text>
+      <path class="edge" d="M400 234 V410 H1040 V482" marker-end="url(#a)"/>
+      <text class="lbl" x="640" y="403">a token made for this subgraph only</text>
+
+      <!-- publish trunk -->
+      <path class="edge pub" d="M570 510 H600 V262 H700 V234" marker-end="url(#ap)"/>
+      <path class="edge pub" d="M630 510 H600"/>
+      <text class="lbl" x="608" y="290">garage publish</text>
+
+      <!-- vehicles -->
+      <rect class="box veh" x="40" y="482" width="240" height="56" rx="8"/>
+      <text class="t" x="52" y="506">vehicles-graph  :5500</text><text class="s" x="52" y="525">Apollo Server on Express</text>
+      <rect class="box veh" x="320" y="482" width="250" height="56" rx="8"/>
+      <text class="t" x="332" y="506">garage publish</text><text class="s" x="332" y="525">schema, modules, screens</text>
+      <rect class="box veh" x="40" y="590" width="240" height="56" rx="8"/>
+      <text class="t" x="52" y="614">vehicles-service  :5510</text><text class="s" x="52" y="633">business rules, VIN lookup</text>
+      <rect class="box veh" x="320" y="590" width="250" height="56" rx="8"/>
+      <text class="t" x="332" y="614">vehicles-db  :5520</text><text class="s" x="332" y="633">DynamoDB, its own table</text>
+      <path class="edge" d="M160 538 V590" marker-end="url(#a)"/>
+      <text class="lbl" x="168" y="568">secret + business</text>
+      <path class="edge" d="M280 618 H320" marker-end="url(#a)"/>
+
+      <!-- upkeep -->
+      <rect class="box upk" x="920" y="482" width="240" height="56" rx="8"/>
+      <text class="t" x="932" y="506">upkeep-graph  :5600</text><text class="s" x="932" y="525">adds recalls to Vehicle</text>
+      <rect class="box upk" x="630" y="482" width="250" height="56" rx="8"/>
+      <text class="t" x="642" y="506">garage publish</text><text class="s" x="642" y="525">schema, modules, screens</text>
+      <rect class="box upk" x="920" y="590" width="240" height="56" rx="8"/>
+      <text class="t" x="932" y="614">upkeep-service  :5610</text><text class="s" x="932" y="633">service requests, recalls</text>
+      <rect class="box upk" x="630" y="590" width="250" height="56" rx="8"/>
+      <text class="t" x="642" y="614">upkeep-db  :5620</text><text class="s" x="642" y="633">DynamoDB, its own table</text>
+      <path class="edge" d="M1040 538 V590" marker-end="url(#a)"/>
+      <text class="lbl" x="1048" y="568">secret + business</text>
+      <path class="edge" d="M920 618 H880" marker-end="url(#a)"/>
+
+      <!-- outside -->
+      <rect class="box ext" x="470" y="772" width="260" height="46" rx="8"/>
+      <text class="t" x="482" y="792">NHTSA, free US service</text><text class="s" x="482" y="810">VIN decoder, safety recalls</text>
+      <path class="edge soft" d="M160 646 V795 H470" marker-end="url(#as)"/>
+      <text class="lbl" x="200" y="788">decode a VIN</text>
+      <path class="edge soft" d="M1040 646 V795 H730" marker-end="url(#as)"/>
+      <text class="lbl" x="860" y="788">recalls</text>
+    </svg>
+    </div>
+    <div class="key" aria-hidden="true">
+      <span><svg viewBox="0 0 38 10"><path class="edge" d="M0 5 H36" marker-end="url(#a)"/></svg>a call while a page opens</span>
+      <span><svg viewBox="0 0 38 10"><path class="edge soft" d="M0 5 H36" marker-end="url(#as)"/></svg>a supporting lookup</span>
+      <span><svg viewBox="0 0 38 10"><path class="edge pub" d="M0 5 H36" marker-end="url(#ap)"/></svg>published by a team's command</span>
+    </div>
+    <figcaption>Everything inside a coloured region belongs to that repository. A team's subgraph never touches another team's service or database: it goes through the gateway. The studio uses the screen service's registry API, the same one <code>garage publish</code> uses.</figcaption>
+  </figure>
+
+  <div class="cols">
+    <section class="card">
+      <h2>When a page opens</h2>
+      <ol>
+        <li>The app asks the gateway for <code>screen(id, params, ctx)</code> with the person's token.</li>
+        <li>The gateway checks the token and the limits, then passes the call to the screen service.</li>
+        <li>The screen service reads the profile, permission, variant and version from the registry. Flags decide who gets a rollout.</li>
+        <li>It runs the screen's own query back through the gateway, as that person.</li>
+        <li>The gateway swaps the token for one made for each team's subgraph. Each subgraph asks only its own service, which reads its own database.</li>
+        <li>The screen service removes what the person may not see and returns the layout and the data.</li>
+      </ol>
+    </section>
+    <section class="card">
+      <h2>When a team publishes</h2>
+      <ol>
+        <li><code>garage publish</code> signs in as the team and sends the schema, the module file and the screens.</li>
+        <li>The schema must join the other teams' schemas, and the graph may only grow.</li>
+        <li>Every screen version still in use must still pass against the new graph.</li>
+        <li>A new screen goes live. A changed one is saved as a draft, or goes to a share of people with <code>--rollout</code>.</li>
+        <li>The gateway loads the new combined schema without a restart.</li>
+      </ol>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Who owns what</h2>
+    <table>
+      <thead><tr><th>Repository</th><th>Owns</th><th>Containers</th></tr></thead>
+      <tbody>
+        <tr><td><span class="dot" style="background:var(--plat)"></span><a href="https://github.com/abhilashsandi/garage-platform">garage-platform</a></td><td>The apps, the gateway, the screen service, the registry, flags, sign-in stub, shared packages, the CLI, the docs and the end-to-end tests</td><td>web, studio, mobile-web, gateway, screens, flags, identity, dynamodb</td></tr>
+        <tr><td><span class="dot" style="background:var(--veh)"></span><a href="https://github.com/abhilashsandi/garage-vehicles">garage-vehicles</a></td><td>Vehicles and drivers: their screens, module files, subgraph, service and database</td><td>vehicles-graph, vehicles-service, vehicles-db, vehicles-publish</td></tr>
+        <tr><td><span class="dot" style="background:var(--upk)"></span><a href="https://github.com/abhilashsandi/garage-upkeep">garage-upkeep</a></td><td>Service requests and safety recalls: their screens, module file, subgraph, service and database</td><td>upkeep-graph, upkeep-service, upkeep-db, upkeep-publish</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>
