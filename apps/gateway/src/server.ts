@@ -2,6 +2,8 @@ import { createGatewayRuntime } from '@graphql-hive/gateway';
 import { createRemoteJwksSigningKeyProvider, useJWT } from '@graphql-mesh/plugin-jwt-auth';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { GraphQLError } from 'graphql';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { dirname } from 'node:path';
 import { createLimiter } from './limit.js';
@@ -43,12 +45,24 @@ const gateway = createGatewayRuntime({
   supergraph,
   pollingInterval: Number(process.env.GRAPH_POLL_MS ?? 10_000),
   propagateHeaders: {
-    fromClientToSubgraphs({ request }) {
+    async fromClientToSubgraphs({ request, subgraphName }) {
       const out: Record<string, string> = {};
-      for (const name of ['authorization', 'x-garage-inner', 'idempotency-key']) {
-        const value = request.headers.get(name);
-        if (value) out[name] = value;
+      const key = request.headers.get('idempotency-key');
+      if (key) out['idempotency-key'] = key;
+      const authorization = request.headers.get('authorization');
+      if (!authorization) return out;
+      if (subgraphName === 'platform') {
+        // The screen service acts for the person (it runs a screen's own query as them), so it gets their token.
+        out['authorization'] = authorization;
+        const inner = request.headers.get('x-garage-inner');
+        if (inner) out['x-garage-inner'] = inner;
+        return out;
       }
+      // A team's subgraph gets a short token made for it alone. It cannot be replayed anywhere else.
+      const narrow = await narrowFor(authorization, subgraphName);
+      // Without it the subgraph would answer "sign in", and every app would send people to sign in. It is a service problem, so say so.
+      if (!narrow) throw new GraphQLError('A service is not available right now. Try again in a moment.', { extensions: { code: 'UNAVAILABLE' } });
+      out['authorization'] = `Bearer ${narrow}`;
       return out;
     },
   },
@@ -69,23 +83,66 @@ const gateway = createGatewayRuntime({
 });
 
 const keys = createRemoteJWKSet(new URL(jwksUri), { cooldownDuration: 2000 });
-const good = new Map<string, number>();
-/** A token that is wrong, or has run out, is a 401: the apps send people to sign in. Good ones are remembered for 30 seconds. */
-async function tokenOk(header: string): Promise<boolean> {
-  const hit = good.get(header);
-  if (hit && hit > Date.now()) return true;
+const identityUrl = process.env.IDENTITY_URL ?? new URL(jwksUri).origin;
+const narrowCache = new Map<string, { token: string; until: number }>();
+/** Swaps the person's token for one that only one team's subgraph accepts, kept for a minute. */
+async function narrowFor(authorization: string, subgraph: string): Promise<string | undefined> {
+  const id = `${createHash('sha256').update(authorization).digest('hex').slice(0, 24)}|${subgraph}`;
+  const hit = narrowCache.get(id);
+  if (hit && hit.until > Date.now()) return hit.token;
   try {
-    await jwtVerify(header.replace(/^Bearer /, ''), keys, { issuer: 'garage-identity', audience: 'garage' });
-    good.set(header, Date.now() + 30_000);
-    if (good.size > 5000) good.clear();
-    return true;
+    const response = await fetch(`${identityUrl}/exchange`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-garage-exchange': process.env.EXCHANGE_SECRET ?? 'local-exchange-secret' },
+      body: JSON.stringify({ token: authorization.replace(/^Bearer /, ''), audience: `garage:${subgraph}` }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) return undefined;
+    const { token } = (await response.json()) as { token: string };
+    narrowCache.set(id, { token, until: Date.now() + 60_000 });
+    if (narrowCache.size > 5000) narrowCache.clear();
+    return token;
   } catch {
-    return false;
+    return undefined;
+  }
+}
+const good = new Map<string, { sub: string; until: number }>();
+/** Who a good token belongs to, or nothing for one that is wrong or has run out. Good ones are remembered for 30 seconds. */
+async function whoIs(header: string): Promise<string | undefined> {
+  const hit = good.get(header);
+  if (hit && hit.until > Date.now()) return hit.sub;
+  try {
+    const { payload } = await jwtVerify(header.replace(/^Bearer /, ''), keys, { issuer: 'garage-identity', audience: 'garage' });
+    const sub = String(payload.sub ?? '');
+    good.set(header, { sub, until: Date.now() + 30_000 });
+    if (good.size > 5000) good.clear();
+    return sub || undefined;
+  } catch {
+    return undefined;
   }
 }
 
-const limiter = createLimiter(Number(process.env.RATE_LIMIT ?? 240));
+const perPerson = createLimiter(Number(process.env.RATE_LIMIT ?? 240));
+const perAddress = createLimiter(Number(process.env.RATE_LIMIT_ADDRESS ?? 120));
 const MAX_BODY = 1_000_000;
+const hops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+
+/** The caller's address. Behind a load balancer it is the Nth address from the right of X-Forwarded-For, never the first (that one is the caller's to write). */
+function addressOf(req: import('node:http').IncomingMessage): string {
+  if (hops > 0) {
+    const parts = String(req.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const pick = parts[parts.length - hops];
+    if (pick) return pick;
+  }
+  return req.socket.remoteAddress ?? '?';
+}
+
+const refuse = (res: import('node:http').ServerResponse, status: number, message: string, code: string, extra: Record<string, string> = {}) => {
+  res.statusCode = status;
+  res.setHeader('content-type', 'application/json');
+  for (const [k, v] of Object.entries(extra)) res.setHeader(k, v);
+  res.end(JSON.stringify({ errors: [{ message, extensions: { code } }] }));
+};
 
 createServer(async (req, res) => {
   if (req.url === '/health') {
@@ -93,19 +150,25 @@ createServer(async (req, res) => {
     return void res.end(JSON.stringify({ ok: true, service: 'gateway', graph: Boolean(current) }));
   }
   if (req.method === 'OPTIONS' || req.url === '/ready' || req.url === '/healthcheck') return void gateway(req, res);
-  if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) {
-    res.statusCode = 413;
-    return void res.end('Too large');
+  // A body must say how long it is, and the length is the one the server itself enforces. A body sent in
+  // chunks has no length to trust, so it is refused.
+  if (req.method === 'POST') {
+    const length = req.headers['content-length'];
+    if (length === undefined || !/^\d+$/.test(length)) return void refuse(res, 411, 'Say how long the request is.', 'LENGTH_REQUIRED');
+    if (Number(length) > MAX_BODY) return void refuse(res, 413, 'That request is too large.', 'TOO_LARGE');
   }
-  if (!limiter.allow(req.headers.authorization, req.socket.remoteAddress)) {
-    res.statusCode = 429;
-    res.setHeader('retry-after', '30');
-    return void res.end(JSON.stringify({ errors: [{ message: 'Too many requests. Try again in a moment.', extensions: { code: 'RATE_LIMITED' } }] }));
+  const address = addressOf(req);
+  if (!req.headers.authorization) {
+    if (!perAddress.allow(undefined, address)) return void refuse(res, 429, 'Too many requests. Try again in a moment.', 'RATE_LIMITED', { 'retry-after': '30' });
+    return void gateway(req, res);
   }
-  if (req.headers.authorization && !(await tokenOk(req.headers.authorization))) {
-    res.statusCode = 401;
-    res.setHeader('content-type', 'application/json');
-    return void res.end(JSON.stringify({ errors: [{ message: 'Sign in first.', extensions: { code: 'SIGN_IN_REQUIRED' } }] }));
+  const sub = await whoIs(req.headers.authorization);
+  if (!sub) {
+    // A wrong token costs a check. Many of them from one address are limited, so changing the token does not help.
+    if (!perAddress.allow(undefined, address)) return void refuse(res, 429, 'Too many requests. Try again in a moment.', 'RATE_LIMITED', { 'retry-after': '30' });
+    return void refuse(res, 401, 'Sign in first.', 'SIGN_IN_REQUIRED');
   }
+  // A good token is limited by the person it names. Anyone can send any header; only a signed token says who.
+  if (!perPerson.allow(`sub:${sub}`, undefined)) return void refuse(res, 429, 'Too many requests. Try again in a moment.', 'RATE_LIMITED', { 'retry-after': '30' });
   return void gateway(req, res);
 }).listen(port, '0.0.0.0', () => say('listening', { port }));

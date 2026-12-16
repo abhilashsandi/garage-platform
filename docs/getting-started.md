@@ -23,4 +23,6 @@
 
 - `npm run docker:logs` follows every container. `docker ps` shows which are healthy.
 - A team job that keeps failing says why in its log: `docker logs garage-vehicles-publish-1`.
+- **Without the internet:** `NHTSA_OFFLINE=1 npm run docker:up` (PowerShell: `$env:NHTSA_OFFLINE = '1'; npm run docker:up`) makes both team services use their recorded VIN and recall answers, and say so on the page. CI and the tests run this way, because tests never call an outside service.
+- **A changed screen file after the first start is a draft:** `docker:up` publishes new screens live and changed ones as drafts (so a studio edit is never overwritten). To see a changed file at once, use `npm run docker:dev` (it publishes live while you work) or run `npx garage publish --live` in the team repo.
 - `npm run docker:reset` deletes everything stored (screens, flags, and each team's DynamoDB). Run `npm run docker:up` after it to start fresh.

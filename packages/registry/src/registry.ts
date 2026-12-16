@@ -155,7 +155,8 @@ export class Registry {
     const record = this.record(key, checked, version, actor, note, source, table);
     try {
       await this.backend.write([
-        { put: { pk: this.pk(key), sk: 'META', ...meta, latestVersion: version, updatedAt: record.createdAt, updatedBy: actor.by }, cond: { attr: 'latestVersion', equals: baseVersion } },
+        // Any change to the screen since it was read (a publish too) means this save started from a stale copy.
+        { put: { pk: this.pk(key), sk: 'META', ...meta, latestVersion: version, updatedAt: this.stamp(meta.updatedAt), updatedBy: actor.by }, cond: { attr: 'updatedAt', equals: meta.updatedAt } },
         { put: { pk: this.pk(key), sk: `V#${pad(version)}`, ...record } },
         { put: this.audit1(key, actor, 'save', version, note) },
       ]);
@@ -164,6 +165,22 @@ export class Registry {
       throw error;
     }
     return record;
+  }
+
+  /** Writes all or nothing. A condition that fails means someone else changed the screen first. */
+  private async commit(ops: Parameters<Backend['write']>[0]): Promise<void> {
+    try {
+      await this.backend.write(ops);
+    } catch (error) {
+      if (error instanceof ConflictError) throw new RegistryError('CONFLICT', 'Someone changed this screen at the same moment. Load it again.');
+      throw error;
+    }
+  }
+
+  /** A time that is always later than the one before it, so a changed screen never looks unchanged. */
+  private stamp(previous: string): string {
+    const now = new Date().toISOString();
+    return now > previous ? now : new Date(new Date(previous).getTime() + 1).toISOString();
   }
 
   private async mustHave(key: string, version: number) {
@@ -184,13 +201,12 @@ export class Registry {
     if (record.status === 'retired') throw new RegistryError('INVALID', 'A retired version cannot be published.');
     const percent = options.percent ?? 100;
     if (percent < 1 || percent > 100) throw new RegistryError('INVALID', 'The share must be between 1 and 100.');
-    const now = new Date().toISOString();
     const note = options.note ?? '';
     if (percent < 100) {
       if (meta.liveVersion === 0) throw new RegistryError('INVALID', 'Publish a first version to everyone before rolling one out to a share.');
       const rolling: Rollout = { version, percent, ...(options.flag && { flag: options.flag }), ...(options.tenants && { tenants: options.tenants }) };
-      const next: ScreenMeta = { ...meta, rolling, updatedAt: now, updatedBy: actor.by };
-      await this.backend.write([
+      const next: ScreenMeta = { ...meta, rolling, updatedAt: this.stamp(meta.updatedAt), updatedBy: actor.by };
+      await this.commit([
         { put: { pk: this.pk(key), sk: 'META', ...next }, cond: { attr: 'updatedAt', equals: meta.updatedAt } },
         { put: { ...record, pk: this.pk(key), sk: `V#${pad(version)}`, status: record.status === 'draft' ? 'published' : record.status } },
         { put: this.audit1(key, actor, 'rollout', version, `${percent}% ${note}`.trim()) },
@@ -199,8 +215,8 @@ export class Registry {
     }
     const rollback = version < meta.liveVersion;
     const previous = record.previous ?? (meta.liveVersion && meta.liveVersion !== version ? meta.liveVersion : undefined);
-    const next: ScreenMeta = { ...meta, liveVersion: version, rolling: undefined, updatedAt: now, updatedBy: actor.by };
-    await this.backend.write([
+    const next: ScreenMeta = { ...meta, liveVersion: version, rolling: undefined, updatedAt: this.stamp(meta.updatedAt), updatedBy: actor.by };
+    await this.commit([
       { put: { pk: this.pk(key), sk: 'META', ...next }, cond: { attr: 'updatedAt', equals: meta.updatedAt } },
       { put: { ...record, pk: this.pk(key), sk: `V#${pad(version)}`, status: 'published', ...(previous && { previous }) } },
       { put: this.audit1(key, actor, rollback ? 'rollback' : 'publish', version, note) },
@@ -212,8 +228,8 @@ export class Registry {
     this.guard(key, actor);
     const meta = await this.meta(key);
     if (!meta?.rolling) throw new RegistryError('INVALID', 'Nothing is rolling out.');
-    const next: ScreenMeta = { ...meta, rolling: undefined, updatedAt: new Date().toISOString(), updatedBy: actor.by };
-    await this.backend.write([{ put: { pk: this.pk(key), sk: 'META', ...next } }, { put: this.audit1(key, actor, 'stop-rollout', meta.rolling.version, note) }]);
+    const next: ScreenMeta = { ...meta, rolling: undefined, updatedAt: this.stamp(meta.updatedAt), updatedBy: actor.by };
+    await this.commit([{ put: { pk: this.pk(key), sk: 'META', ...next }, cond: { attr: 'updatedAt', equals: meta.updatedAt } }, { put: this.audit1(key, actor, 'stop-rollout', meta.rolling.version, note) }]);
     return next;
   }
 
@@ -221,7 +237,12 @@ export class Registry {
     this.guard(key, actor);
     const { meta, record } = await this.mustHave(key, version);
     if (meta.liveVersion === version || meta.rolling?.version === version) throw new RegistryError('INVALID', 'The live version cannot be retired.');
-    await this.backend.write([{ put: { ...record, pk: this.pk(key), sk: `V#${pad(version)}`, status: 'retired' } }, { put: this.audit1(key, actor, 'retire', version, note) }]);
+    // META is written too, so a publish of this version at the same moment conflicts instead of being undone.
+    await this.commit([
+      { put: { pk: this.pk(key), sk: 'META', ...meta, updatedAt: this.stamp(meta.updatedAt), updatedBy: actor.by }, cond: { attr: 'updatedAt', equals: meta.updatedAt } },
+      { put: { ...record, pk: this.pk(key), sk: `V#${pad(version)}`, status: 'retired' } },
+      { put: this.audit1(key, actor, 'retire', version, note) },
+    ]);
   }
 
   /** Takes a screen down: nothing is live. Versions are kept. */
@@ -229,7 +250,10 @@ export class Registry {
     this.guard(key, actor);
     const meta = await this.meta(key);
     if (!meta || meta.liveVersion === 0) throw new RegistryError('INVALID', 'Nothing is live.');
-    await this.backend.write([{ put: { pk: this.pk(key), sk: 'META', ...meta, liveVersion: 0, rolling: undefined, updatedAt: new Date().toISOString(), updatedBy: actor.by } }, { put: this.audit1(key, actor, 'unpublish', meta.liveVersion, note) }]);
+    await this.commit([
+      { put: { pk: this.pk(key), sk: 'META', ...meta, liveVersion: 0, rolling: undefined, updatedAt: this.stamp(meta.updatedAt), updatedBy: actor.by }, cond: { attr: 'updatedAt', equals: meta.updatedAt } },
+      { put: this.audit1(key, actor, 'unpublish', meta.liveVersion, note) },
+    ]);
   }
 
   /** Deletes a screen that is not live, with its versions. The change log stays. */
@@ -239,9 +263,12 @@ export class Registry {
     if (!meta) throw new RegistryError('NOT_FOUND', `There is no screen "${key}".`);
     if (meta.liveVersion !== 0) throw new RegistryError('INVALID', 'Take the screen down before deleting it.');
     const versions = await this.versions(key);
-    await this.backend.write([
+    // One transaction holds at most 100 items: the versions, the screen's own record and the log entry.
+    if (versions.length > 97) throw new RegistryError('INVALID', `This screen has ${versions.length} versions, too many to delete in one step. Retire the old ones first.`);
+    await this.commit([
       ...versions.map((v) => ({ del: { pk: this.pk(key), sk: `V#${pad(v.version)}` } })),
-      { del: { pk: this.pk(key), sk: 'META' } },
+      // If anyone changed the screen since it was read (a publish, a save), nothing is deleted.
+      { del: { pk: this.pk(key), sk: 'META' }, cond: { attr: 'updatedAt', equals: meta.updatedAt } },
       { put: this.audit1(key, actor, 'delete', meta.latestVersion, note) },
     ]);
   }
@@ -296,18 +323,25 @@ export class Registry {
 
   private dpk = (kind: DocKind, id: string) => `${kind.toUpperCase()}#${id}`;
 
-  async putDoc(kind: DocKind, id: string, body: unknown, actor: Actor): Promise<number> {
+  async putDoc(kind: DocKind, id: string, body: unknown, actor: Actor, attempt = 1): Promise<number> {
     const pk = this.dpk(kind, id);
     const latest = (await this.backend.query(pk, 'V#', { reverse: true, limit: 1 }))[0];
     const hash = hashOf(body);
     if (latest && latest.hash === hash) return Number(String(latest.sk).slice(2));
     const version = latest ? Number(String(latest.sk).slice(2)) + 1 : 1;
     const at = new Date().toISOString();
-    await this.backend.write([
-      { put: { pk, sk: `V#${pad(version)}`, kind, id, body, hash, at, by: actor.by } },
+    try {
+      await this.commit([
+      // Two teams publishing the same document at once get the same number; the second one is told to try again.
+      { put: { pk, sk: `V#${pad(version)}`, kind, id, body, hash, at, by: actor.by }, cond: { notExists: true } },
       { put: { pk, sk: 'META', kind, id, version, at, by: actor.by } },
       { put: this.audit1(`${kind}:${id}`, actor, 'put-doc', version, '') },
-    ]);
+      ]);
+    } catch (error) {
+      // Two writers with the same number: the second one reads again. If the first stored the same document, that is the answer.
+      if (error instanceof RegistryError && error.code === 'CONFLICT' && attempt < 3) return this.putDoc(kind, id, body, actor, attempt + 1);
+      throw error;
+    }
     return version;
   }
   async getDoc<T = unknown>(kind: DocKind, id: string): Promise<{ body: T; version: number; at: string; by: string } | undefined> {

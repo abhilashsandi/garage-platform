@@ -24,6 +24,10 @@ describe('data a screen still uses', () => {
     const kept = onlyWhatIsUsed({ order: { name: 'A', secret: 1 }, other: { x: 1 } }, layout);
     expect(kept).toEqual({ order: { name: 'A' } });
   });
+  it('keeps a field that only the form\'s starting values read, such as the version a form started from', () => {
+    const layout = { root: 'p', elements: { p: { type: 'Text', props: { text: 'hi' } } }, state: { form: { expectedVersion: { $state: '/vehicle/version' } } } } as never;
+    expect(onlyWhatIsUsed({ vehicle: { version: 3, vin: 'x' } }, layout)).toEqual({ vehicle: { version: 3 } });
+  });
   it('sends nothing when no element reads data', () => {
     expect(onlyWhatIsUsed({ order: { name: 'A' } }, { root: 'p', elements: { p: { type: 'Text', props: { text: 'hi' } } } } as never)).toEqual({});
   });

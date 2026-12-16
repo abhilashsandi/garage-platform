@@ -95,7 +95,7 @@ describe('the platform', () => {
     assert.equal(now.screen.layout.elements.table.type, 'DataTable');
   });
 
-  it('keeps flagged parts out until the flag is on', async () => {
+  it('keeps a flagged part out while nobody has turned its flag on', async () => {
     const r = await screen('dana', 'upkeep.list');
     assert.equal(r.screen.layout.elements.insights, undefined);
     assert.equal(r.screen.data.requestStats, undefined, 'the data only the removed part used is not sent');
@@ -158,9 +158,10 @@ describe('the platform', () => {
     }
   });
 
-  it('refuses a rollout share outside 1 to 100, and a team touching another team\'s screen', async () => {
+  it('refuses a rollout share of 0 or 101, and a team touching another team\'s screen', async () => {
     const zero = await reg('vera', 'POST', '/screens/vehicles.help/publish', { version: 1, percent: 0 });
     assert.equal(zero.status, 422);
+    assert.equal((await reg('vera', 'POST', '/screens/vehicles.help/publish', { version: 1, percent: 101 })).status, 422);
     for (const [method, path, body] of [['POST', '/screens/upkeep.list/publish', { version: 1 }], ['POST', '/screens/upkeep.list/stop-rollout', {}], ['POST', '/screens/upkeep.list/unpublish', {}], ['POST', '/screens/upkeep.list/retire', { version: 1 }], ['DELETE', '/screens/upkeep.list', undefined]]) {
       assert.equal((await reg('vera', method, path, body)).status, 403, `${method} ${path}`);
     }
@@ -185,6 +186,72 @@ describe('the platform', () => {
     assert.equal(again.body.data.runAction.ok, true);
     const list = (await screen('priya', 'vehicles.list')).screen.data.vehicles.rows.filter((v) => v.vin === '5YJSA1E26HF000337');
     assert.equal(list.length, 1);
+  });
+
+  it('shows a driver their own vehicle only, and nothing of another by its id', async () => {
+    const mine = await gql('lee', '{ vehicles(first: 50) { rows { id } } }');
+    assert.deepEqual(mine.body.data.vehicles.rows.map((r) => r.id), ['v1']);
+    const all = await gql('dana', '{ vehicles(first: 50) { rows { id } } }');
+    const other = all.body.data.vehicles.rows.find((r) => r.id !== 'v1');
+    assert.ok(other, 'a manager sees more than one');
+    const peek = await gql('lee', 'query($id: ID!) { vehicle(id: $id) { id } }', { id: other.id });
+    assert.equal(peek.body.data.vehicle, null);
+  });
+
+  it("refuses a service request for another business's vehicle, saying which field", async () => {
+    const harbor = await gql('priya', '{ vehicles(first: 5) { rows { id } } }');
+    const theirs = harbor.body.data.vehicles.rows[0].id;
+    // A manager, so that only the business check can refuse this (a driver would also be stopped by seeing only their own vehicle).
+    const page = await screen('dana', 'upkeep.request', { vehicleId: 'v1' });
+    const r = await gql('dana', ACTION, { input: { screen: 'upkeep.request', version: page.screen.version, action: 'request', input: { vehicleId: theirs, title: 'Brakes squeak' }, key: `check-${Date.now()}` }, ctx });
+    assert.equal(r.body.data.runAction.ok, false);
+    assert.equal(r.body.data.runAction.fieldProblems[0].field, 'vehicleId');
+  });
+
+  it('shows a driver the service requests they made, and a manager all of them', async () => {
+    const lee = await gql('lee', '{ serviceRequests(first: 50) { rows { id } } requestStats { label } }');
+    const dana = await gql('dana', '{ serviceRequests(first: 50) { rows { id } } requestStats { label } }');
+    assert.ok(dana.body.data.serviceRequests.rows.length > lee.body.data.serviceRequests.rows.length, 'a manager sees more than a driver');
+    assert.deepEqual(lee.body.data.requestStats, [], 'counts across the business are for managers');
+    assert.ok(dana.body.data.requestStats.length > 0);
+  });
+
+  it("refuses to open a role's layout by naming it, and to run another role's version of a page", async () => {
+    const named = await screen('lee', 'vehicles.detail~manager', { id: 'v1' });
+    assert.equal(named.error?.extensions?.code, 'NOT_FOUND');
+
+    const r = await gql('lee', ACTION, { input: { screen: 'vehicles.detail', variant: 'manager', version: 1, action: 'retire', input: { id: 'v1' }, key: `variant-${Date.now()}` }, ctx });
+    assert.equal(r.body.errors?.[0]?.extensions?.code, 'NOT_FOUND');
+  });
+
+  it('refuses a schema that removes something, and @override from a team', async () => {
+    const graph = await reg('vera', 'GET', '/graph');
+    const mine = graph.body.subgraphs.find((s) => s.name === 'vehicles');
+    const without = mine.sdl.replace(/\n\s*decodeVin\([^\n]*/, '\n');
+    assert.notEqual(without, mine.sdl, 'the field to remove was found');
+    const removed = await reg('vera', 'PUT', '/graph/vehicles', { sdl: without, url: mine.url });
+    assert.equal(removed.status, 422);
+    assert.match(JSON.stringify(removed.body), /may only grow/);
+    const taken = await reg('vera', 'PUT', '/graph/vehicles', { sdl: `${mine.sdl}\nextend type Query { zzz: Int @override(from: "upkeep") }`, url: mine.url });
+    assert.equal(taken.status, 403);
+    // Nothing changed: the same schema is still the live one.
+    const after = await reg('vera', 'GET', '/graph');
+    assert.equal(after.body.subgraphs.find((s) => s.name === 'vehicles').version, mine.version);
+  });
+
+  it("gives a team's subgraph a token made for it alone, not the person's own", async () => {
+    const full = await signIn('dana');
+    const direct = await fetch('http://127.0.0.1:5500/graphql', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${full}` }, body: JSON.stringify({ query: '{ __typename }' }) });
+    const body = await direct.json().catch(() => ({}));
+    assert.equal(body.data, undefined, "the person's own token does not open a team's subgraph");
+    // Through the gateway it works: the gateway swaps the token.
+    assert.equal((await gql('dana', '{ vehicles(first: 1) { rows { id } } }')).body.data.vehicles.rows.length, 1);
+  });
+
+  it('refuses a request body that does not say how long it is', async () => {
+    const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"query":"{ __typename }"}')); c.close(); } });
+    const r = await fetch(GW, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await signIn('dana')}` }, body: stream, duplex: 'half' });
+    assert.equal(r.status, 411);
   });
 
   it('serves the website and the studio, and signs in', async () => {

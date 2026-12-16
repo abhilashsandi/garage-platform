@@ -23,6 +23,8 @@ const identityUrl = env.GARAGE_IDENTITY_URL ?? 'http://127.0.0.1:5430';
 const args = process.argv.slice(2);
 const command = args[0];
 const flag = (name: string) => args.includes(`--${name}`);
+/** The value after a flag: --rollout 10 */
+const valueOf = (name: string) => { const at = args.indexOf(`--${name}`); return at >= 0 ? args[at + 1] : undefined; };
 const option = (name: string) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : undefined;
@@ -126,6 +128,10 @@ async function main() {
     }
     const bearer = await token();
     const { modules, screens, components } = load();
+    // With --rollout 10 a changed screen goes to 10% of people first, not to nobody (a draft) or everybody.
+    const rollout = valueOf('rollout') === undefined ? undefined : Number(valueOf('rollout'));
+    if (rollout !== undefined && (!Number.isInteger(rollout) || rollout < 1 || rollout > 99)) return fail('--rollout takes a share from 1 to 99, for example: garage publish --rollout 10');
+    if (rollout && flag('live')) return fail('Use --live or --rollout, not both.');
     // The schema first (screens are checked against it), then the modules, then the screens.
     if (config.graph) {
       const sdl = readFileSync(config.graph.schema, 'utf8');
@@ -141,14 +147,14 @@ async function main() {
     let failed = 0;
     for (const s of screens) {
       // With --live (used while developing) a changed screen goes live at once instead of waiting as a draft.
-      const r = await call('POST', '/screens-from-file', { file: s.body, ...(flag('live') && { live: true }) }, bearer);
+      const r = await call('POST', '/screens-from-file', { file: s.body, ...(flag('live') && { live: true }), ...(rollout && { rollout }) }, bearer);
       if (!r.ok) {
         failed += 1;
         console.error(`✗ ${relative(process.cwd(), s.file)}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
         continue;
       }
       const result = (r.json as { result: string }).result;
-      say(`${result === 'same' ? '·' : '✓'} ${relative(process.cwd(), s.file)}: ${result === 'created' ? 'new, live' : result === 'live' ? 'changed: published, live' : result === 'draft' ? 'changed: saved as a draft, publish it in the studio' : 'unchanged'}`);
+      say(`${result === 'same' ? '·' : '✓'} ${relative(process.cwd(), s.file)}: ${result === 'created' ? 'new, live' : result === 'live' ? 'changed: published, live' : result === 'rolling' ? `changed: rolling out to ${rollout}% of people` : result === 'draft' ? 'changed: saved as a draft, publish it in the studio' : 'unchanged'}`);
     }
     if (failed > 0) return fail(`${failed} screen${failed === 1 ? '' : 's'} could not be published. The rest were.`);
     return;
@@ -170,7 +176,7 @@ async function main() {
     return say(`✓ wrote version ${live.version} to ${target}`);
   }
 
-  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish             publish the schema, modules and screens as this team\ngarage pull <screen>       write the live version back to the file');
+  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage pull <screen>       write the live version back to the file');
   process.exit(command ? 1 : 0);
 }
 

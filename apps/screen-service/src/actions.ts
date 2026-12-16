@@ -20,6 +20,8 @@ const lookup = (from: unknown, path: string) => path.split('.').reduce<unknown>(
  * mutation is the one stored in that version, so the app never holds one and cannot run any other.
  */
 export async function runAction(deps: Deps, input: RunActionInput, who: Who, client: ClientCtx) {
+  // The layout a person sees is chosen by their role, as `screen` does. A variant of another role is not theirs to run.
+  if (input.screen.includes('~') || (input.variant && input.variant !== who.principal.role)) throw fail('That page is out of date. Load it again.', 'NOT_FOUND');
   const key = input.variant ? `${input.screen}~${input.variant}` : input.screen;
   const record = await deps.registry.version(key, input.version);
   const meta = await deps.registry.meta(key);
@@ -33,6 +35,22 @@ export async function runAction(deps: Deps, input: RunActionInput, who: Who, cli
   if (needs && !who.principal.permissions.includes(needs)) return { ok: false, message: "You can't do that.", fieldProblems: [], navigate: null, refresh: false };
   const values = input.input && typeof input.input === 'object' ? input.input : {};
   if (JSON.stringify(values).length > 20_000) throw fail('That is too much to send.', 'BAD_INPUT');
+
+  if (action.check) {
+    const variables = Object.fromEntries(Object.entries(action.check.variables).map(([name, field]) => [name, values[field]]));
+    const asked = await throughGateway(deps, action.check.query, variables, who, {});
+    // A question that could not be answered is not the same as "no": a person is not told a record is not theirs when the service was busy.
+    if (!asked.data || (asked.errors ?? []).length > 0) {
+      return { ok: false, message: 'We could not check that right now. Try again in a moment.', fieldProblems: [], navigate: null, refresh: false };
+    }
+    const first = Object.values(asked.data)[0];
+    const empty = first === null || first === undefined || (Array.isArray(first) && first.length === 0);
+    if (empty) {
+      const field = Object.values(action.check.variables)[0] ?? '_';
+      const message = action.check.message ?? "That isn't available to you.";
+      return { ok: false, message, fieldProblems: [{ field, message }], navigate: null, refresh: false };
+    }
+  }
 
   const answer = await throughGateway(deps, action.mutation, { input: values }, who, { 'idempotency-key': input.key });
   const first = answer.data ? Object.values(answer.data)[0] : undefined;

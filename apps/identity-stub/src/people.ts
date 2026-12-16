@@ -2,7 +2,7 @@ export interface Person {
   id: string; name: string; tenant: string; business: string; role: string; ns: string; description: string; permissions: string[];
 }
 
-const manager = ['vehicles:read', 'vehicles:write', 'drivers:read', 'drivers:license', 'upkeep:read', 'upkeep:request', 'studio:view'];
+const manager = ['vehicles:read', 'vehicles:write', 'drivers:read', 'drivers:license', 'upkeep:read', 'upkeep:request', 'upkeep:manage', 'studio:view'];
 
 /** Made-up people for the demo sign-in. */
 export const PEOPLE: Person[] = [

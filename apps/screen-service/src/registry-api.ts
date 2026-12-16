@@ -1,8 +1,9 @@
 import express, { type Request, type Response } from 'express';
 import { checkScreenFile, ModuleFile, type ModuleFile as ModuleFileT, ProfileFile, checkModuleFile, registryKey, ScreenFile, checkTeamComponents, type TeamComponent } from '@garage/screen-schema';
-import { mayPublish, RegistryError, type Actor, type Registry } from '@garage/registry';
+import { hashOf, mayPublish, RegistryError, type Actor, type Registry } from '@garage/registry';
 import { tokenVerifier, type Principal } from '@garage/subgraph-kit';
 import { parse, validate } from 'graphql';
+import { breakingChanges, usesOverride } from './schema-rules.js';
 import { checkContextFor, fillScreen, type Deps } from './build.js';
 import type { Logger } from 'pino';
 
@@ -98,7 +99,23 @@ export function registryApi(deps: Deps, registry: Registry, jwksUrl: string, log
   router.post('/screens-from-file', handle(async (req) => {
     owns(req, String(req.body?.file?.id ?? '').split('.')[0]!);
     // live: true is for development (docker:dev): the saved file becomes the live version at once.
-    return { result: req.body?.live === true ? await registry.seedFileLive(req.body.file, actor(req)) : await registry.seedFile(req.body.file, actor(req)) };
+    const rollout = req.body?.rollout;
+    if (rollout !== undefined && (!Number.isInteger(rollout) || rollout < 1 || rollout > 99)) throw new RegistryError('INVALID', 'A rollout share is a whole number from 1 to 99.');
+    if (req.body?.live === true && rollout) throw new RegistryError('INVALID', 'Use live or a rollout, not both.');
+    if (req.body?.live === true) return { result: await registry.seedFileLive(req.body.file, actor(req)) };
+    const result = await registry.seedFile(req.body.file, actor(req));
+    if (rollout) {
+      // The version holding this file's content goes to a share of people first, unless it is already live or already rolling.
+      const checked = ScreenFile.parse(req.body.file);
+      const key = registryKey(checked);
+      const mine = (await registry.versions(key)).find((v) => v.hash === hashOf(checked));
+      const meta = await registry.meta(key);
+      if (mine && meta && meta.liveVersion !== mine.version && meta.rolling?.version !== mine.version && mine.status !== 'retired') {
+        await registry.publish(key, mine.version, actor(req), { percent: rollout, note: 'Rolled out from the repository' });
+        return { result: 'rolling' };
+      }
+    }
+    return { result };
   }));
 
   /** Previews an unsaved file for a chosen person, with real data. Nothing is saved. */
@@ -161,15 +178,26 @@ export function registryApi(deps: Deps, registry: Registry, jwksUrl: string, log
     if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new RegistryError('INVALID', 'A subgraph name is lowercase letters, numbers and dashes.');
     const doc = { sdl: String(req.body?.sdl ?? ''), url: String(req.body?.url ?? '') };
     if (!/^https?:\/\/[^\s]+$/.test(doc.url)) throw new RegistryError('INVALID', 'The subgraph needs an http or https address.');
+    try {
+      // @override takes a field from the team that owns it. That is the platform team's call, not a team's.
+      if (usesOverride(doc.sdl) && (req as Authed).who.ns !== '*') throw new RegistryError('FORBIDDEN', '@override takes a field away from another team. Only the platform team may use it.');
+    } catch (error) {
+      if (error instanceof RegistryError) throw error;
+      throw new RegistryError('INVALID', 'The schema does not parse.', [error instanceof Error ? error.message : String(error)]);
+    }
     const candidate = await deps.graphs.candidate(name, doc);
     if (!candidate.ok || !candidate.schema) throw new RegistryError('INVALID', 'This schema does not join the other teams\' schemas.', candidate.errors);
+    // A graph only grows: something the apps could ask for yesterday is still there today.
+    const before = (await deps.graphs.current()).schema;
+    const removed = before ? breakingChanges(before, candidate.schema) : [];
+    if (removed.length > 0) throw new RegistryError('INVALID', 'The graph may only grow. Mark a field @deprecated first, and remove it once no screen uses it.', removed);
     const problems: string[] = [];
     for (const meta of await registry.list()) {
       for (const record of await registry.versions(meta.key)) {
         if (record.status === 'retired' || record.status === 'draft') continue;
         try {
           const { parse } = await import('graphql');
-          for (const [where, query] of [['query', record.file.query], ...Object.entries(record.file.actions ?? {}).map(([n, a]) => [`action ${n}`, a.mutation] as const)] as const) {
+          for (const [where, query] of [['query', record.file.query], ...Object.entries(record.file.actions ?? {}).flatMap(([n, a]) => [[`action ${n}`, a.mutation] as const, ...(a.check ? [[`action ${n} check`, a.check.query] as const] : [])])] as const) {
             if (!query) continue;
             for (const error of validate(candidate.schema, parse(query))) problems.push(`${meta.key} version ${record.version}, ${where}: ${error.message}`);
           }

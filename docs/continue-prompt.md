@@ -73,26 +73,40 @@ anything in the docs that does not match the code. Then wait for me.
 | 6 | Separate test and live registries | One live version per screen |
 
 
-## 4a. Known gaps from the review
+## 4a. Review findings: fixed, and what is still open
 
-A line-by-line review (by a second model, against the spec) found these. They are **not fixed**. The serious ones that were found were fixed and have tests (a preview that could run mutations, team components that could replace core ones, an empty namespace that allowed everything, a rollout of 0% that published to everyone, a double press that could save twice, flag switching from another page, drafts running actions, the phone losing queued requests).
+Two line-by-line reviews by a second model (against the spec, then against the fixes of the first) found real defects. Everything below under "Fixed" has a test; the second review's report is `private/opus-review-2.md` in the owner's notes folder, not in a repo.
 
-| Gap | Why it matters | Where |
+**Fixed**
+
+| Was wrong | Now | Where |
 | --- | --- | --- |
-| A schema change is not compared with the old one for breaking changes | Removing a field no screen uses passes; the spec says only additions | `apps/screen-service/src/registry-api.ts`, `PUT /graph/:name` (use `findBreakingChanges`) |
-| Every subgraph receives the caller's own token, with one audience for everything | A team's subgraph could replay it; narrower tokens are the answer | gateway `propagateHeaders`, `apps/identity-stub` |
-| A team can extend another team's type with `@override` | Composition only checks that schemas join | the graph publish check |
-| A service request can name another business's vehicle | The upkeep subgraph should check the vehicle through the graph first | `garage-upkeep/graph` |
-| Drivers can list every vehicle of their business | The spec says "own vehicle"; needs a permission or a filter | `garage-vehicles` |
-| `runAction` takes the variant from the client | It should come from the role, as `screen` does | `apps/screen-service/src/actions.ts` |
-| Registry take-down and save can race | Conditional writes are missing on two META writes | `packages/registry/src/registry.ts` |
-| The gateway's 1 MB limit trusts `Content-Length`; the limiter keys on the unverified header | Can be bypassed | `apps/gateway/src/server.ts` |
-| The inner marker is an unsigned header | It only limits the caller who sets it | `packages/subgraph-kit`, gateway |
-| Retiring a vehicle does not name the version it started from | Two managers can both retire | `vehicles.detail~manager.json` |
-| The studio does not warn before leaving the page with unsaved text | Text is kept, but no `beforeunload` | `apps/studio/src/Editor.tsx` |
-| The team repos have no tests of their own, and the tests call NHTSA unless `NHTSA_OFFLINE=1` | Spec section 20 says tests never call outside services | both team repos, `e2e/` |
-| Missing from the spec: the `upkeep.booking` screen, `assignDriver`, a `sample` module, module-boundary lint, OpenAPI files, `garage publish --rollout`, tracing, token renewal while in use | Listed in the spec | see the spec |
-| From weather-sdui, not carried over: ESLint module-boundary rules, the page-weight budget and screenshot tests, address tests for every app, a fake for the outside API, personas test, studio undo and unsaved-changes prompt | Useful hardening | `weather-sdui/e2e/tests`, `eslint.config.mjs` |
+| A schema change was not compared with the old one | The graph may only grow. Removing something marked `@deprecated` is allowed, because every screen version still in use is also validated against the new graph (checks of actions included) | `apps/screen-service/src/schema-rules.ts`, `registry-api.ts` |
+| A team could take another team's field with `@override` | Refused for every team but the platform, also under a namespace (`@federation__override`) and under an import that renames it | `schema-rules.ts` |
+| Every subgraph received the person's own token | The gateway swaps it for a two-minute token with the audience `garage:<subgraph>` (`POST /exchange` on the sign-in stub, protected by `EXCHANGE_SECRET`, never longer than the person's token has left). Only the platform subgraph gets the person's own token. If the swap fails the call is `UNAVAILABLE`, not "sign in" | `apps/gateway/src/server.ts`, `apps/identity-stub`, `packages/subgraph-kit` |
+| The inner marker was an unsigned header | It only restricts the caller who sends it, so a signature adds nothing; it now goes to the platform subgraph only | gateway |
+| The gateway's size limit trusted `Content-Length`; the limiter keyed on a header | A POST must carry a numeric `Content-Length` of at most 1 MB (`411`, `413`); the limit per person is keyed on the verified token's `sub`; wrong tokens and guests are limited per address (`TRUST_PROXY_HOPS` for a load balancer) | gateway |
+| A service request could name another business's vehicle | The action's `check` asks the graph, as the person, whether the vehicle is theirs before the mutation runs. A check that cannot be answered says so, and is not read as "no" | `packages/screen-schema` (`check`), `actions.ts`, `garage-upkeep/screens/upkeep.request.json` |
+| Drivers could list every vehicle and every service request of their business | A person without `drivers:read` sees only their own vehicle (list with its filters, by id, entity reference); a person without `upkeep:manage` sees the requests they made, and an empty `requestStats` | `garage-vehicles/graph`, `garage-upkeep/graph`, `garage-upkeep/service` |
+| `runAction` took the variant from the client; a variant could be named as a screen id | The variant must be the person's role, and `a.b~role` is not a screen id, for `screen` and for `runAction` | `actions.ts`, `build.ts` |
+| Registry take-down, save, retire and delete could race | Every one checks that the screen did not change since it was read; the second is told `CONFLICT`. Documents (graph, module) retry on a clash. A screen with more than 97 versions cannot be deleted in one step and says so | `packages/registry` |
+| Retiring a vehicle did not name the version | The form starts `expectedVersion` from the data; data that only the starting state reads is kept | `vehicles.detail~manager.json`, `build.ts` |
+| The studio did not warn before leaving with unsaved text | `beforeunload` | `apps/studio/src/Editor.tsx` |
+| `garage publish --rollout N` was missing | Sends each changed screen file (also one that is already a saved draft) to N% of people | `packages/cli`, `registry-api.ts` |
+| The team repos had no tests, and tests could call NHTSA | `npm test` in each, against their own database with the recorded answers; CI starts DynamoDB Local; the platform's CI says out loud when it could not run the stack test | team repos, `.github/workflows` |
+
+**Still open**
+
+| Gap | Why it matters |
+| --- | --- |
+| A direct GraphQL call to `requestService` can name any vehicle id (the `check` runs on the screen path) | The request is stored under the caller's own business only, so no data crosses; it can point at a vehicle that is not theirs. A real fix needs a service-to-service call to the vehicles team with a delegated token |
+| `/exchange` is protected by a shared secret | A real provider authenticates the gateway as a client |
+| `TRUST_PROXY_HOPS` must match the load balancer, and the gateway must be reachable only through it | Otherwise the address in the limiter can be written by the caller |
+| One screen load spends two or three of a person's rate-limit units (the screen service's own calls count) | Raise `RATE_LIMIT` or exempt the screen service when load testing |
+| The platform's CI skips the stack test unless the secret `TEAM_REPOS_TOKEN` exists | The unit tests run, the API and browser tests do not |
+| Not built from the spec: the `upkeep.booking` screen, `assignDriver`, a `sample` module, module-boundary lint, OpenAPI files, OpenTelemetry tracing, token renewal while the app is in use | Listed in the spec |
+| From weather-sdui, not carried over: ESLint module-boundary rules, the page-weight budget and screenshot tests, address tests for every app, a fake for the outside API, a personas test, studio undo | Useful hardening |
+| Never run: a Mac, the iOS simulator, the Android emulator, a real phone, GitHub CI on a fresh clone with the token | The docs say what to run |
 
 ## 5. Where things are
 

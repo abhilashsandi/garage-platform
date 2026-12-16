@@ -30,6 +30,8 @@ await registry.putDoc('graph', 'platform', { sdl, url: process.env.SELF_URL ?? '
 
 const { app } = await startSubgraph({
   name: 'screen-service',
+  // The screen service acts for the person, so it takes the person's own token.
+  audience: 'garage',
   port,
   typeDefs,
   jwksUrl,

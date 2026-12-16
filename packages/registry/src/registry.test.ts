@@ -60,6 +60,59 @@ describe.each(backends)('registry on %s', (_name, make) => {
     expect((await r.audit('vehicles.help')).some((a) => a.action === 'delete')).toBe(true);
   });
 
+  it('lets only one of two changes made at the same moment win, so a take-down is never undone', async () => {
+    const r = await fresh();
+    await r.create(file('one'), ME);
+    await r.publish('vehicles.help', 1, ME);
+    await r.save(file('two'), 1, ME);
+    const results = await Promise.allSettled([r.unpublish('vehicles.help', ME), r.publish('vehicles.help', 2, ME)]);
+    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    const lost = results.find((x) => x.status === 'rejected') as PromiseRejectedResult;
+    expect(lost.reason).toBeInstanceOf(RegistryError);
+    expect((lost.reason as RegistryError).code).toBe('CONFLICT');
+    // The one that won is what is stored.
+    const meta = await r.meta('vehicles.help');
+    const won = results[0]!.status === 'fulfilled' ? 0 : 2;
+    expect(meta?.liveVersion).toBe(won);
+  });
+
+  it('does not let a save start from a copy that a publish has since changed', async () => {
+    const r = await fresh();
+    await r.create(file('one'), ME);
+    await r.save(file('two'), 1, ME);
+    const results = await Promise.allSettled([r.publish('vehicles.help', 1, ME), r.save(file('three'), 2, ME)]);
+    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    const meta = await r.meta('vehicles.help');
+    // Whichever won, the pointer and the latest number agree with what was stored.
+    expect((await r.versions('vehicles.help')).length).toBe(meta?.latestVersion);
+  });
+
+  it('refuses to delete a screen that was published while the delete was starting', async () => {
+    const r = await fresh();
+    await r.create(file('one'), ME);
+    const results = await Promise.allSettled([r.remove('vehicles.help', ME), r.publish('vehicles.help', 1, ME)]);
+    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    const meta = await r.meta('vehicles.help');
+    // Never a live pointer to versions that are gone.
+    if (meta) expect(await r.version('vehicles.help', meta.liveVersion || 1)).toBeDefined();
+  });
+
+  it('stores the same document written by two replicas at once exactly once, and different ones one after the other', async () => {
+    const r = await fresh();
+    const same = await Promise.all([1, 2, 3].map(() => r.putDoc('graph', 'platform', { sdl: 'type Query { a: Int }', url: 'http://a' }, ME)));
+    expect(new Set(same).size).toBe(1);
+    const both = await Promise.allSettled([r.putDoc('graph', 'x', { n: 1 }, ME), r.putDoc('graph', 'x', { n: 2 }, ME)]);
+    expect(both.every((b) => b.status === 'fulfilled')).toBe(true);
+    expect((await r.docHistory('graph', 'x')).length).toBe(2);
+  });
+
+  it('says so, instead of failing inside the database, when a screen has too many versions to delete in one step', async () => {
+    const r = await fresh();
+    await r.create(file('v1'), ME);
+    for (let i = 2; i <= 99; i += 1) await r.save(file(`v${i}`), i - 1, ME);
+    await expect(r.remove('vehicles.help', ME)).rejects.toMatchObject({ code: 'INVALID' });
+  }, 30_000);
+
   it('seeds live for development: a changed file becomes the live version, and one already live changes nothing', async () => {
     const r = await fresh();
     expect(await r.seedFileLive(file('one'), ME)).toBe('created');

@@ -138,6 +138,18 @@ export function checkScreenFile(input: unknown, ctx: CheckContext = {}): string[
     } catch (error) {
       say(`actions.${name}`, error instanceof Error ? error.message : 'does not parse');
     }
+    if (action.check) {
+      try {
+        const c = queryShape(action.check.query);
+        if (c.operation !== 'query') say(`actions.${name}.check`, 'must be a query');
+        if (ctx.graph) for (const error of validate(ctx.graph, c.doc)) say(`actions.${name}.check`, error.message);
+        for (const variable of Object.keys(action.check.variables)) {
+          if (!c.variables.includes(variable)) say(`actions.${name}.check`, `the query has no variable ${variable}`);
+        }
+      } catch (error) {
+        say(`actions.${name}.check`, error instanceof Error ? error.message : 'does not parse');
+      }
+    }
   }
   for (const [id, element] of Object.entries(elements)) {
     for (const list of [element.on?.press, element.on?.submit]) {

@@ -5,7 +5,7 @@ import { dirname } from 'node:path';
 
 export type Item = { pk: string; sk: string } & Record<string, unknown>;
 export type Cond = { notExists: true } | { attr: string; equals: unknown };
-export type Op = { put: Item; cond?: Cond } | { del: { pk: string; sk: string } };
+export type Op = { put: Item; cond?: Cond } | { del: { pk: string; sk: string }; cond?: Cond };
 
 /** The small storage the registry needs. Memory, a file and DynamoDB all do the same. */
 export interface Backend {
@@ -50,6 +50,8 @@ export class MemoryBackend implements Backend {
     try {
       for (const op of ops) {
         if ('del' in op) {
+          const there = this.items.get(this.key(op.del.pk, op.del.sk));
+          if (op.cond && 'attr' in op.cond && there?.[op.cond.attr] !== op.cond.equals) throw new ConflictError();
           this.items.delete(this.key(op.del.pk, op.del.sk));
           continue;
         }
@@ -153,8 +155,15 @@ export class DynamoBackend implements Backend {
   }
   async write(ops: Op[]) {
     const items = ops.map((op) => {
-      if ('del' in op) return { Delete: { TableName: this.options.table, Key: op.del } };
       const cond = op.cond;
+      if ('del' in op) {
+        return {
+          Delete: {
+            TableName: this.options.table, Key: op.del,
+            ...(cond && 'attr' in cond && { ConditionExpression: '#a = :v', ExpressionAttributeNames: { '#a': cond.attr }, ExpressionAttributeValues: { ':v': cond.equals } }),
+          },
+        };
+      }
       return {
         Put: {
           TableName: this.options.table, Item: op.put,

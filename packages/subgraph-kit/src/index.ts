@@ -49,6 +49,8 @@ export interface SubgraphOptions<Ctx extends BaseContext> {
   ready?: () => Promise<boolean>;
   jwksUrl?: string;
   issuer?: string;
+  /** Who the token is for. A team's subgraph takes the token made for it alone: `garage:<name>`. The platform's own takes the person's token, `garage`. */
+  audience?: string;
   host?: string;
   logger?: Logger;
 }
@@ -70,10 +72,10 @@ export function principalFrom(payload: Record<string, unknown>): Principal {
   };
 }
 
-export function tokenVerifier(jwksUrl: string, issuer = 'garage-identity') {
+export function tokenVerifier(jwksUrl: string, issuer = 'garage-identity', audience = 'garage') {
   const keys = createRemoteJWKSet(new URL(jwksUrl), { cooldownDuration: 2000, cacheMaxAge: 60_000 });
   return async (token: string) => {
-    const { payload } = await jwtVerify(token, keys, { issuer, audience: 'garage' });
+    const { payload } = await jwtVerify(token, keys, { issuer, audience });
     return principalFrom(payload as Record<string, unknown>);
   };
 }
@@ -84,7 +86,9 @@ export function tokenVerifier(jwksUrl: string, issuer = 'garage-identity') {
  */
 export async function startSubgraph<Ctx extends BaseContext = BaseContext>(options: SubgraphOptions<Ctx>): Promise<{ app: express.Express; server: Server; apollo: ApolloServer<Ctx>; log: Logger }> {
   const log = options.logger ?? createLogger(options.name);
-  const verify = tokenVerifier(options.jwksUrl ?? process.env.IDENTITY_JWKS_URL ?? 'http://identity:5430/jwks.json', options.issuer);
+  // `orders-graph` is the subgraph `orders`: its token is made for `garage:orders`.
+  const audience = options.audience ?? `garage:${options.name.replace(/-graph$/, '')}`;
+  const verify = tokenVerifier(options.jwksUrl ?? process.env.IDENTITY_JWKS_URL ?? 'http://identity:5430/jwks.json', options.issuer, audience);
   const app = express();
   app.disable('x-powered-by');
 

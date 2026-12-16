@@ -103,7 +103,8 @@ export function readParams(file: ScreenFile, raw: Record<string, unknown> | null
 
 /** Of the data, only what the layout that is sent still reads. */
 export function onlyWhatIsUsed(data: Record<string, unknown>, layout: Layout): Record<string, unknown> {
-  const paths = statePaths(layout.elements)
+  // The starting values of the state read data too (a form that starts from a field of the page).
+  const paths = statePaths([layout.elements, layout.state])
     .map((p) => p.split('/').slice(1))
     .filter((p) => !['form', 'params', 'problems', 'errors', 'me'].includes(p[0]!));
   const own = new Set(Object.keys(layout.state ?? {}));
@@ -180,6 +181,8 @@ export async function fillScreen(deps: Deps, record: Pick<ScreenVersion, 'file' 
 export async function buildScreen(deps: Deps, id: string, rawParams: Record<string, unknown> | null | undefined, who: Who, client: ClientCtx): Promise<BuiltScreen> {
   const isOn = deps.flags.forRequest(who.principal);
   const profile = await profileFor(deps.registry, client.app);
+  // A variant is chosen from the person's role, never named by the caller: `orders.detail~manager` is not a screen id.
+  if (id.includes('~')) throw code(`There is no screen "${id}".`, 'NOT_FOUND');
   const moduleId = moduleOf(id);
   if (!(await moduleOn(profile, moduleId, who.principal.tenant, isOn))) throw code(`There is no screen "${id}".`, 'NOT_FOUND');
 

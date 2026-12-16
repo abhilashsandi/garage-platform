@@ -21,6 +21,16 @@ export type ActionList = z.infer<typeof ActionList>;
 export const StoredAction = z.strictObject({
   mutation: z.string().min(1).max(4000),
   permission: z.string().optional(),
+  /**
+   * A question put to the graph, as the person, before the mutation runs: for example "is this record one
+   * of my business's?". When it comes back empty the action is refused. `variables` maps a variable of the
+   * query to a field of the form.
+   */
+  check: z.strictObject({
+    query: z.string().min(1).max(2000),
+    variables: z.record(z.string(), z.string()),
+    message: z.string().max(200).optional(),
+  }).optional(),
   /** Only actions marked offline wait for a signal on the phone. */
   offline: z.boolean().optional(),
   then: z.strictObject({

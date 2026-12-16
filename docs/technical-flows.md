@@ -136,7 +136,7 @@ query Screen($id: ID!, $params: JSON, $ctx: ClientContext!) {
 3. Picks the **variant**: Dana is a manager, so `vehicles.detail~manager` is tried first; the default would be used if there were none.
 4. Picks the **version**: a rollout she falls into, else the live version, else (for an app too old) an older one.
 5. Reads the stored screen from the registry (see [13](#13-where-the-data-lives)).
-6. Runs the screen's own stored query **through the gateway** with her token and an inner marker, so the two teams' subgraphs answer (see [the GraphQL guide](graphql-gateway-and-subgraphs.md#4-one-question-answered-by-three-subgraphs)).
+6. Runs the screen's own stored query **through the gateway** with her token and an inner marker, so the two teams' subgraphs answer (on the way, the gateway swaps her token for a two-minute token made for each team's subgraph alone; only the screen service sees her own token) (see [the GraphQL guide](graphql-gateway-and-subgraphs.md#4-one-question-answered-by-three-subgraphs)).
 7. Removes the parts she may not see and the data only those parts used.
 8. Lists anything that failed under `problems`.
 

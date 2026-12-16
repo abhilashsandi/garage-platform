@@ -48,3 +48,17 @@ Put the definition in `components/components.json` (type, since, props, a fallba
 4. Call `await migrate()` before the service starts listening.
 
 Only your service uses the database. Another team never does; they go through your graph.
+
+## Tests in your repo
+
+Each team repo has its own tests (`npm test`, in `service/src/service.test.ts`). They start your service in-process against your own database, in a table of their own, and never call an outside service: set `NHTSA_OFFLINE=1`, or whatever switch your adapter has, and the recorded answers in `service/fixtures` are used. Start your database first (`docker compose up -d <name>-db`; the tests expect it on your published port). Test at least: a call without the internal secret is refused; one business never sees another's items; a repeated press with the same `Idempotency-Key` changes things once; and each rule your service owns.
+
+Your CI (`.github/workflows/ci.yml`) starts DynamoDB Local as a service container on the same port and runs `npm test`, so the tests run on every pull request.
+
+## Your subgraph's token
+
+The gateway gives your subgraph a token made for it alone (`garage:<name>`, two minutes), not the person's own. `startSubgraph` from `@garage/subgraph-kit` checks that for you: name your graph `<name>-graph` and register it as `<name>`. If your subgraph needs to ask the graph a question as the person, do it as a screen `check` instead (see [add a screen](add-a-screen.md)).
+
+## A driver sees their own vehicle only
+
+If a role should see only what is theirs, filter in your subgraph, not in the screen: see `ownOnly` in `garage-vehicles/graph/src/server.ts` (list, lookup by id and entity reference all use it). A screen can hide a button; only the subgraph can stop a person asking for the data.

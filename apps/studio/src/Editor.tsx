@@ -47,6 +47,13 @@ export function Editor({ initial, canPublish, people }: { initial: Initial; canP
   const [compare, setCompare] = useState<'none' | number>('none');
   const [showLog, setShowLog] = useState(false);
   const [dirty, setDirty] = useState(false);
+  // Closing the tab or leaving the site with text that is not saved asks first.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const ask = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [dirty]);
 
   const parsed = useMemo<{ file?: ScreenFile; error?: string }>(() => { try { return { file: JSON.parse(text) as ScreenFile }; } catch (e) { return { error: (e as Error).message }; } }, [text]);
   const { meta, versions, audit } = data;

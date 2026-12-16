@@ -61,7 +61,7 @@ sequenceDiagram
   GW->>GW: check token and limits
   GW->>SS: screen
   SS->>SS: profile, permission, variant, version
-  SS->>GW: the stored query, with the same token
+  SS->>GW: the stored query, with the person's own token
   GW->>V: the vehicle and its driver
   GW->>U: recalls and requests
   GW-->>SS: one answer
@@ -77,7 +77,7 @@ The screen service calls back through the gateway so two teams' data is joined i
 
 A part of the data that could not be fetched is listed in `problems` by its path; the component that shows it says "Not available right now". A missing number is never shown as zero.
 
-A button names an action. The app sends the action's name and the form's values; the screen service finds that action in that published version, checks the permission, and runs the mutation stored there as the signed-in person. The app never holds a mutation.
+A button names an action. The app sends the action's name and the form's values; the screen service finds that action in that published version, checks the permission, runs the action's `check` query first when it has one (for example "is this vehicle one of this business's?"), and then runs the mutation stored there as the signed-in person. The variant must be the person's own role. The app never holds a mutation.
 
 See [versions and rollout](versions-and-rollout.md), [profiles and flags](profiles-and-flags.md).
 

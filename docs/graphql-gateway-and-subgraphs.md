@@ -52,7 +52,11 @@ type Query {
 
 Two things make it federated: the `@link` line at the top, and `@key(fields: "id")`, which says "a `Vehicle` is identified by its `id`, and any subgraph that knows an id may talk about this vehicle".
 
-You can ask a subgraph directly, with the same token the gateway would pass on:
+You can ask a subgraph directly, but not with your own token: a team's subgraph only accepts a token made for it (see section 5). Ask the sign-in stub to swap yours for one, then use it:
+
+```text
+POST http://127.0.0.1:5430/exchange   { "token": "<your token>", "audience": "garage:vehicles" }   →  { "token": "<valid for two minutes, for this subgraph only>" }
+```
 
 ```graphql
 # POST http://127.0.0.1:5500/graphql   (vehicles subgraph)
@@ -187,12 +191,22 @@ Neither team knew the other's code. The vehicles team never heard of recalls; th
 
 | Where | What is checked |
 | --- | --- |
-| **Gateway** | The token's signature (RS256, keys from the sign-in service's `/jwks.json`), expiry, a limit per person, query depth, number of fields and aliases, query size. No token: `401`. The token is passed on to every subgraph |
-| **Subgraph** | The token is checked **again**. Each resolver asks for a permission (`vehicles:read`, `drivers:license`) and hides fields a person may not have, such as `costPerMile` for non-managers and `licenseNumber` without `drivers:license` |
+| **Gateway** | The token's signature (RS256, keys from the sign-in service's `/jwks.json`) and expiry; a limit per person (keyed on the person the signed token names, never on a header the caller writes) and a limit per address for guests and for wrong tokens; query depth, number of fields and aliases; a request body must say its length and be under 1 MB (`411`, `413`). No token: `401`. See "Tokens for subgraphs" below |
+| **Subgraph** | The token is checked **again**, and it must be the one made for this subgraph. Each resolver asks for a permission (`vehicles:read`, `drivers:license`) and hides fields a person may not have, such as `costPerMile` for non-managers and `licenseNumber` without `drivers:license` |
 | **Team service** | Every business rule, and the business (tenant) from the token passed as `x-garage-tenant`. A request without the shared internal secret is refused (`401 Not allowed.`) |
 | **The database** | One partition per business (`T#northside`), so a query for one business cannot return another's items |
 
 The business always comes from the token. An app cannot ask for another business's vehicles: Priya (Harbor) asking for Northside's `v1` gets `{}`, not an error and not the data.
+
+### Tokens for subgraphs
+
+The person's own token (audience `garage`) is **not** passed to a team's subgraph. For each call the gateway asks the sign-in stub (`POST /exchange`) to swap it for a token with the audience `garage:<subgraph>` that runs out in two minutes (kept for a minute so one page does not ask five times). A team's subgraph therefore holds nothing that works at the gateway, at another team's subgraph or at the studio's API. The platform's own subgraph (the screen service) gets the person's own token, because it runs a screen's query as that person. A subgraph checks its audience in `packages/subgraph-kit` (`audience` option, default `garage:<name without -graph>`).
+
+The `x-garage-inner` header, which tells the screen service "this call is a screen's own query, do not load screens", is passed to the platform subgraph only. It only restricts the caller who sends it, so it needs no signature.
+
+### The graph only grows
+
+When a team publishes its schema, the platform composes it with the others and then compares the result with the graph that is live (`apps/screen-service/src/schema-rules.ts`). Removing a field, changing its type, adding a required argument or removing an enum value is refused (`The graph may only grow`). A field that was marked `@deprecated` may be removed, and the second check still applies: every screen version that can still be shown must validate against the new graph. `@override`, which takes a field from another team, is for the platform team only.
 
 ## 6. When a subgraph is down
 

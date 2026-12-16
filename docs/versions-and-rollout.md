@@ -26,6 +26,10 @@ Parts the app is too old for become their fallbacks first: each component names 
 
 In the studio: choose a share (1 to 100 percent), optionally a flag and the businesses, and **Roll out**. Widen by publishing the same version to 100%. **Stop rollout** drops it. **Roll back** moves the live pointer to an older version. Everything is in the change log, with who and why.
 
+From a team repo, `garage publish --rollout 10` does the first step for every changed screen file: it is saved and sent to 10% of people at once. Publishing and `--live` are different: `--live` is for development, because it makes the change live for everybody.
+
+Changes made at the same moment do not overwrite each other. Saving, publishing, stopping a rollout, taking down, retiring and deleting all check that nobody changed the screen since it was read; the second one is told `CONFLICT` ("Someone changed this screen at the same moment. Load it again.") and nothing is written.
+
 ## Checks before a publish
 
 The command and the registry both check: the layout against every component's props, every path against what the query returns, the query and mutations against the live graph, the name against the team's namespace, flags against `module.json`. A new schema must join the others, and every screen version that can still be shown must still validate against it.

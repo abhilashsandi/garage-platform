@@ -45,7 +45,9 @@ jobs:
         run: |
           gh repo clone "${{ github.repository_owner }}/garage-vehicles" garage-vehicles || true
           gh repo clone "${{ github.repository_owner }}/garage-upkeep" garage-upkeep || true
-        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        # The team repos are private: the built-in token cannot read them. Add a secret TEAM_REPOS_TOKEN (read
+        # access to garage-vehicles and garage-upkeep) and the stack test runs here too.
+        env: { GH_TOKEN: '${{ secrets.TEAM_REPOS_TOKEN || secrets.GITHUB_TOKEN }}' }
       - name: Start the stack and run the API tests
         working-directory: garage-platform
         env: { NHTSA_OFFLINE: '1' }
@@ -54,7 +56,10 @@ jobs:
             node scripts/docker.mjs up
             npm run e2e
           else
-            echo "The team repos are not available here, so the stack test is skipped."
+            # Said out loud, in the run's summary and as a warning, so a green check is not read as "the stack was tested".
+            echo "::warning title=Stack test NOT run::The team repos could not be cloned. Add the secret TEAM_REPOS_TOKEN to run it."
+            echo "### Stack test was NOT run" >> "$GITHUB_STEP_SUMMARY"
+            echo "The team repos are private and could not be cloned. Unit tests passed; the API and browser tests did not run. Add the repository secret \`TEAM_REPOS_TOKEN\` (read access to garage-vehicles and garage-upkeep)." >> "$GITHUB_STEP_SUMMARY"
           fi
       - if: failure()
         working-directory: garage-platform
