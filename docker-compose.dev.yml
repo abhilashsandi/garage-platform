@@ -38,6 +38,8 @@ services:
     extends: { file: docker-compose.yml, service: gateway }
   web:
     extends: { file: docker-compose.yml, service: web }
+    # Next.js in development makes .next/dev at start, and the image's own user may not write there.
+    user: root
     command: node /repo/node_modules/next/dist/bin/next dev -p 5200
     environment: { NODE_ENV: development, GATEWAY_URL: "http://gateway:5400/graphql", IDENTITY_URL: "http://identity:5430" }
     develop:
@@ -47,6 +49,8 @@ services:
         - { action: sync, path: ./packages/components-web/src, target: /repo/packages/components-web/src }
   studio:
     extends: { file: docker-compose.yml, service: studio }
+    # Next.js in development makes .next/dev at start, and the image's own user may not write there.
+    user: root
     command: node /repo/node_modules/next/dist/bin/next dev -p 5300
     environment: { NODE_ENV: development, SCREENS_URL: "http://screens:5410", IDENTITY_URL: "http://identity:5430" }
     develop:
