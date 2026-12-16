@@ -1,0 +1,68 @@
+# The platform with live changes: npm run docker:dev. Save a file and the running service picks it up.
+# Changes to a shared package are rebuilt inside the container; a screen service or gateway restarts itself.
+name: garage
+
+x-node: &node
+  image: garage-platform
+  pull_policy: never
+  environment: &devenv
+    NODE_ENV: development
+
+services:
+  dynamodb:
+    extends: { file: docker-compose.yml, service: dynamodb }
+  identity:
+    extends: { file: docker-compose.yml, service: identity }
+    working_dir: /repo/apps/identity-stub
+    command: /repo/node_modules/.bin/tsx watch src/server.ts
+    develop: { watch: [{ action: sync, path: ./apps/identity-stub/src, target: /repo/apps/identity-stub/src }] }
+  flags:
+    extends: { file: docker-compose.yml, service: flags }
+    working_dir: /repo/apps/flags
+    command: /repo/node_modules/.bin/tsx watch src/server.ts
+    develop: { watch: [{ action: sync, path: ./apps/flags/src, target: /repo/apps/flags/src }] }
+  screens:
+    extends: { file: docker-compose.yml, service: screens }
+    user: root
+    working_dir: /repo/apps/screen-service
+    command: ["sh", "-c", "npx tsc -p tsconfig.json --watch --preserveWatchOutput & exec node --watch dist/server.js"]
+    environment: { NODE_ENV: development }
+    develop:
+      watch:
+        - { action: sync, path: ./apps/screen-service/src, target: /repo/apps/screen-service/src }
+        - { action: sync+exec, path: ./packages/screen-schema/src, target: /repo/packages/screen-schema/src, exec: { command: npx pnpm@12.26.0 --filter @garage/screen-schema run build } }
+        - { action: sync+exec, path: ./packages/registry/src, target: /repo/packages/registry/src, exec: { command: npx pnpm@12.26.0 --filter @garage/registry run build } }
+        - { action: sync+exec, path: ./packages/subgraph-kit/src, target: /repo/packages/subgraph-kit/src, exec: { command: npx pnpm@12.26.0 --filter @garage/subgraph-kit run build } }
+  # The gateway runs as built: it is rebuilt with npm run docker:up when its code changes.
+  gateway:
+    extends: { file: docker-compose.yml, service: gateway }
+  web:
+    extends: { file: docker-compose.yml, service: web }
+    command: node /repo/node_modules/next/dist/bin/next dev -p 5200
+    environment: { NODE_ENV: development, GATEWAY_URL: "http://gateway:5400/graphql", IDENTITY_URL: "http://identity:5430" }
+    develop:
+      watch:
+        - { action: sync, path: ./apps/web/app, target: /repo/apps/web/app }
+        - { action: sync, path: ./apps/web/src, target: /repo/apps/web/src }
+        - { action: sync, path: ./packages/components-web/src, target: /repo/packages/components-web/src }
+  studio:
+    extends: { file: docker-compose.yml, service: studio }
+    command: node /repo/node_modules/next/dist/bin/next dev -p 5300
+    environment: { NODE_ENV: development, SCREENS_URL: "http://screens:5410", IDENTITY_URL: "http://identity:5430" }
+    develop:
+      watch:
+        - { action: sync, path: ./apps/studio/app, target: /repo/apps/studio/app }
+        - { action: sync, path: ./apps/studio/src, target: /repo/apps/studio/src }
+  mobile-web:
+    extends: { file: docker-compose.yml, service: mobile-web }
+  seed:
+    extends: { file: docker-compose.yml, service: seed }
+
+volumes:
+  dynamodb-data:
+  flags-data:
+  gateway-data:
+
+secrets:
+  extra_ca:
+    file: ${NODE_EXTRA_CA_CERTS:-./docker/no-extra-ca}

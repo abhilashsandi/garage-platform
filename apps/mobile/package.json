@@ -1,0 +1,16 @@
+{
+  "name": "@garage/mobile", "version": "0.1.0", "private": true, "main": "index.ts",
+  "scripts": {
+    "start": "expo start", "web": "expo start --web", "web:local": "expo start --localhost --web",
+    "ios:local": "expo start --localhost --ios", "android:local": "expo start --localhost --android",
+    "ios:offline": "expo start --offline --ios", "android:offline": "expo start --offline --android",
+    "ios:native": "expo run:ios", "android:native": "expo run:android",
+    "export:web": "node scripts/export-web.mjs dist-web", "build": "tsc -p tsconfig.json --noEmit", "test": "echo the phone app is tested in a browser"
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "catalog:mobile", "@garage/components-native": "workspace:*", "@garage/design-tokens": "workspace:*", "@garage/renderer": "workspace:*", "@garage/screen-schema": "workspace:*",
+    "@react-native-async-storage/async-storage": "catalog:mobile", "expo": "catalog:mobile", "expo-secure-store": "catalog:mobile", "expo-status-bar": "catalog:mobile",
+    "react": "catalog:mobile", "react-dom": "catalog:mobile", "react-native": "catalog:mobile", "react-native-safe-area-context": "catalog:mobile", "react-native-web": "catalog:mobile"
+  },
+  "devDependencies": { "@types/react": "catalog:", "typescript": "catalog:" }
+}

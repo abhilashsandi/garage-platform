@@ -1,0 +1,61 @@
+# Pull request checks: build everything, run the unit tests (the registry also against DynamoDB Local),
+# then start the stack in Docker and run the API tests against it.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local:3.3.2
+        ports: ['8000:8000']
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: garage-platform }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - name: The platform names no business
+        working-directory: garage-platform
+        run: node scripts/no-business.mjs
+      - name: Install and build
+        working-directory: garage-platform
+        run: |
+          npx -y pnpm@12.26.0 install --frozen-lockfile --filter '!@garage/mobile' --filter '!@garage/components-native'
+          node scripts/build.mjs
+      - name: Unit tests, the registry also against DynamoDB Local
+        working-directory: garage-platform
+        env: { DYNAMODB_ENDPOINT: 'http://127.0.0.1:8000', AWS_REGION: us-east-1, AWS_ACCESS_KEY_ID: local, AWS_SECRET_ACCESS_KEY: local }
+        run: npx -y pnpm@12.26.0 --filter '!@garage/mobile' --filter '!@garage/components-native' -r --no-bail run test
+      - name: The phone app type-checks
+        working-directory: garage-platform
+        run: |
+          npx -y pnpm@12.26.0 install --frozen-lockfile
+          npx -y pnpm@12.26.0 --filter @garage/mobile --filter @garage/components-native run build
+      - name: Team repos next to this one, for the stack test
+        run: |
+          gh repo clone "${{ github.repository_owner }}/garage-vehicles" garage-vehicles || true
+          gh repo clone "${{ github.repository_owner }}/garage-upkeep" garage-upkeep || true
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Start the stack and run the API tests
+        working-directory: garage-platform
+        env: { NHTSA_OFFLINE: '1' }
+        run: |
+          if [ -d ../garage-vehicles ] && [ -d ../garage-upkeep ]; then
+            node scripts/docker.mjs up
+            npm run e2e
+          else
+            echo "The team repos are not available here, so the stack test is skipped."
+          fi
+      - if: failure()
+        working-directory: garage-platform
+        run: docker compose -p garage -f .generated/compose.yml logs --tail 80 || true

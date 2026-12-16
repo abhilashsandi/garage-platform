@@ -1,0 +1,6 @@
+{
+  "name": "@garage/gateway", "version": "0.1.0", "type": "module", "private": true,
+  "scripts": { "build": "tsc -p tsconfig.json", "start": "node dist/server.js", "dev": "tsx watch src/server.ts", "test": "vitest run --passWithNoTests" },
+  "dependencies": { "@graphql-hive/gateway": "catalog:", "@graphql-mesh/plugin-jwt-auth": "*", "graphql": "catalog:", "jose": "catalog:" },
+  "devDependencies": { "typescript": "catalog:", "tsx": "catalog:", "vitest": "catalog:", "@types/node": "catalog:" }
+}

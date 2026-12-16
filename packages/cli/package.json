@@ -1,0 +1,9 @@
+{
+  "name": "@garage/cli", "version": "0.1.0", "type": "module", "private": true,
+  "bin": { "garage": "dist/cli.js" },
+  "main": "dist/cli.js",
+  "files": ["dist"],
+  "scripts": { "build": "tsc -p tsconfig.json", "test": "vitest run --passWithNoTests" },
+  "dependencies": { "@garage/screen-schema": "workspace:*" },
+  "devDependencies": { "typescript": "catalog:", "vitest": "catalog:", "@types/node": "catalog:" }
+}

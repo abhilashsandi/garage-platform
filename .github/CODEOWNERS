@@ -1,0 +1,4 @@
+* @abhilashsandi
+/packages/screen-schema/ @abhilashsandi
+/apps/gateway/ @abhilashsandi
+# Team repos own their own screens, graph and service. Nothing under apps/ or packages/ names a business.

@@ -1,0 +1,195 @@
+import express, { type Request, type Response } from 'express';
+import { checkScreenFile, ModuleFile, type ModuleFile as ModuleFileT, ProfileFile, checkModuleFile, registryKey, ScreenFile, checkTeamComponents, type TeamComponent } from '@garage/screen-schema';
+import { mayPublish, RegistryError, type Actor, type Registry } from '@garage/registry';
+import { tokenVerifier, type Principal } from '@garage/subgraph-kit';
+import { parse, validate } from 'graphql';
+import { checkContextFor, fillScreen, type Deps } from './build.js';
+import type { Logger } from 'pino';
+
+type Authed = Request & { who: Principal; token: string };
+
+/** The REST side the studio and the team command line use. Every call is a signed-in person or team. */
+export function registryApi(deps: Deps, registry: Registry, jwksUrl: string, log: Logger) {
+  const router = express.Router();
+  const verify = tokenVerifier(jwksUrl);
+  const verifyFull = verify;
+
+  router.use(express.json({ limit: '1mb' }));
+  router.use(async (req, res, next) => {
+    const header = req.header('authorization') ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    try {
+      const who = await verifyFull(token);
+      (req as Authed).who = who;
+      (req as Authed).token = token;
+      if (!who.permissions.includes('studio:view') && !who.permissions.includes('studio:publish')) return void res.status(403).json({ message: 'This needs studio access.' });
+      if (req.method !== 'GET' && !who.permissions.includes('studio:publish')) return void res.status(403).json({ message: 'This needs the permission to publish.' });
+      next();
+    } catch {
+      res.status(401).json({ message: 'Sign in first.' });
+    }
+  });
+
+  const actor = (req: Request): Actor => ({ by: (req as Authed).who.name || (req as Authed).who.sub, namespace: (req as Authed).who.ns, correlationId: String(req.header('x-request-id') ?? '') });
+  const handle = (fn: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response) => {
+    try {
+      const out = await fn(req, res);
+      if (!res.headersSent) res.json(out ?? { ok: true });
+    } catch (error) {
+      if (error instanceof RegistryError) {
+        const status = { CONFLICT: 409, NOT_FOUND: 404, INVALID: 422, FORBIDDEN: 403 }[error.code];
+        return void res.status(status).json({ code: error.code, message: error.message, problems: error.problems });
+      }
+      log.error({ error: error instanceof Error ? error.message : String(error) }, 'registry call failed');
+      res.status(500).json({ message: 'Something went wrong.' });
+    }
+  };
+  const owns = (req: Request, module: string) => {
+    const ns = (req as Authed).who.ns;
+    if (!mayPublish(ns, module) || !ns) throw new RegistryError('FORBIDDEN', `You may publish for "${ns || 'no module'}" only.`);
+  };
+
+  // ---- screens ----
+  router.get('/screens', handle(async () => {
+    const metas = await registry.list();
+    return Promise.all(metas.map(async (m) => {
+      const latest = await registry.version(m.key, m.latestVersion);
+      const live = m.liveVersion ? await registry.version(m.key, m.liveVersion) : undefined;
+      return { ...m, title: (live ?? latest)?.file.title, minRenderer: latest?.minRenderer, owner: latest?.owner, nav: (live ?? latest)?.file.nav ?? null };
+    }));
+  }));
+  router.get('/screens/:key', handle(async (req) => {
+    const key = String(req.params.key);
+    const meta = await registry.meta(key);
+    if (!meta) throw new RegistryError('NOT_FOUND', `There is no screen "${key}".`);
+    return { meta, versions: await registry.versions(key), audit: await registry.audit(key) };
+  }));
+  router.post('/check', handle(async (req) => {
+    const ctx = await checkContextFor(deps)();
+    const parsed = ScreenFile.safeParse(req.body?.file);
+    const module = parsed.success ? (await registry.getDoc<ModuleFileT>('module', parsed.data.id.split('.')[0]!))?.body : undefined;
+    return { problems: checkScreenFile(req.body?.file, { ...ctx, ...(module && { module }) }) };
+  }));
+  router.post('/screens', handle(async (req) => {
+    const id = String(req.body?.file?.id ?? '');
+    owns(req, id.split('.')[0]!);
+    return registry.create(req.body.file, actor(req), String(req.body.note ?? ''));
+  }));
+  router.post('/screens/:key/save', handle(async (req) => {
+    owns(req, String(req.params.key).split('.')[0]!);
+    return registry.save(req.body.file, Number(req.body.baseVersion), actor(req), String(req.body.note ?? ''));
+  }));
+  /** A screen's module is the part of its key before the first dot (vehicles.detail~manager is the vehicles module). */
+  const moduleOfKey = (req: Request) => String(req.params.key).split('.')[0]!;
+  router.post('/screens/:key/publish', handle(async (req) => {
+    owns(req, moduleOfKey(req));
+    const { version, percent, flag, tenants, note } = req.body ?? {};
+    // A share is 1 to 100. An empty or zero share used to be dropped, which published to everyone.
+    const share = percent === undefined || percent === null || percent === '' ? undefined : Number(percent);
+    if (share !== undefined && (!Number.isInteger(share) || share < 1 || share > 100)) throw new RegistryError('INVALID', 'A rollout share is a whole number from 1 to 100.');
+    return registry.publish(String(req.params.key), Number(version), actor(req), { ...(share !== undefined && { percent: share }), ...(flag && { flag: String(flag) }), ...(Array.isArray(tenants) && { tenants: tenants.map(String) }), note: String(note ?? '') });
+  }));
+  router.post('/screens/:key/stop-rollout', handle((req) => (owns(req, moduleOfKey(req)), registry.stopRollout(String(req.params.key), actor(req), String(req.body?.note ?? '')))));
+  router.post('/screens/:key/retire', handle((req) => (owns(req, moduleOfKey(req)), registry.retire(String(req.params.key), Number(req.body?.version), actor(req), String(req.body?.note ?? '')))));
+  router.post('/screens/:key/unpublish', handle((req) => (owns(req, moduleOfKey(req)), registry.unpublish(String(req.params.key), actor(req), String(req.body?.note ?? '')))));
+  router.delete('/screens/:key', handle((req) => (owns(req, moduleOfKey(req)), registry.remove(String(req.params.key), actor(req), String(req.query.note ?? '')))));
+
+  /** A repository's file: new screens go live, changed ones become drafts, same ones change nothing. */
+  router.post('/screens-from-file', handle(async (req) => {
+    owns(req, String(req.body?.file?.id ?? '').split('.')[0]!);
+    // live: true is for development (docker:dev): the saved file becomes the live version at once.
+    return { result: req.body?.live === true ? await registry.seedFileLive(req.body.file, actor(req)) : await registry.seedFile(req.body.file, actor(req)) };
+  }));
+
+  /** Previews an unsaved file for a chosen person, with real data. Nothing is saved. */
+  router.post('/preview', handle(async (req) => {
+    const file = ScreenFile.safeParse(req.body?.file);
+    if (!file.success) throw new RegistryError('INVALID', 'The screen is not valid.', file.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
+    // A preview acts as another person, so it may only read: never a mutation or a subscription.
+    try {
+      const doc = parse(file.data.query ?? '{ __typename }');
+      if (doc.definitions.some((d) => d.kind !== 'OperationDefinition' || d.operation !== 'query')) throw new Error('not a query');
+    } catch {
+      throw new RegistryError('INVALID', 'A preview runs queries only.');
+    }
+    const asToken = String(req.body?.asToken ?? '');
+    const target = await verify(asToken).catch(() => undefined);
+    if (!target) throw new RegistryError('INVALID', 'Choose a person to preview as.');
+    const isOn = deps.flags.forRequest(target);
+    const client = { app: String(req.body?.app ?? 'garage-web'), platform: String(req.body?.platform ?? 'web'), rendererVersion: String(req.body?.rendererVersion ?? '1.1.0') };
+    return fillScreen(deps, { file: file.data, version: 0, hash: 'preview', minRenderer: '' }, { principal: target, token: asToken, requestId: `preview-${Date.now()}` }, client, req.body?.params, isOn, { preview: true });
+  }));
+
+  // ---- documents ----
+  router.get('/modules', handle(async () => (await registry.docs<never>('module')).map((d) => ({ id: d.id, version: d.version, ...(d.body as object) }))));
+  router.put('/modules/:id', handle(async (req) => {
+    owns(req, String(req.params.id));
+    const problems = checkModuleFile(req.body?.module);
+    if (problems.length > 0) throw new RegistryError('INVALID', 'The module file did not pass its checks.', problems);
+    const body = ModuleFile.parse(req.body.module);
+    if (body.id !== req.params.id) throw new RegistryError('INVALID', 'The id does not match.');
+    const version = await registry.putDoc('module', body.id, body, actor(req));
+    const components = req.body?.components as TeamComponent[] | undefined;
+    if (components) {
+      const others = (await registry.docs<TeamComponent[]>('components')).filter((d) => !mayPublish((req as Authed).who.ns, d.id)).flatMap((d) => d.body.map((c) => c.type));
+      const bad = checkTeamComponents(components, others);
+      if (bad.length > 0) throw new RegistryError('INVALID', 'The components did not pass their checks.', bad);
+      await registry.putDoc('components', body.id, components, actor(req));
+    }
+    return { version };
+  }));
+  router.get('/profiles', handle(async () => (await registry.docs<never>('profile')).map((d) => ({ id: d.id, version: d.version, ...(d.body as object) }))));
+  router.put('/profiles/:app', handle(async (req) => {
+    if ((req as Authed).who.ns !== '*') throw new RegistryError('FORBIDDEN', 'Only the platform team changes app profiles.');
+    const body = ProfileFile.safeParse(req.body?.profile);
+    if (!body.success) throw new RegistryError('INVALID', 'The profile is not valid.', body.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
+    return { version: await registry.putDoc('profile', body.data.app, body.data, actor(req)) };
+  }));
+  router.get('/graph', handle(async () => {
+    const docs = await registry.docs<{ sdl: string; url: string }>('graph');
+    const composed = await deps.graphs.current();
+    return { subgraphs: docs.map((d) => ({ name: d.id, version: d.version, url: d.body.url, sdl: d.body.sdl })), publicSdl: composed.publicSdl ?? '', errors: composed.errors };
+  }));
+
+  /** A team publishes its schema: it must join the others and add only, and every version still in use must still work. */
+  router.put('/graph/:name', handle(async (req) => {
+    const name = String(req.params.name);
+    // The screen service's own part of the graph is the platform team's; a team publishes its own subgraph only.
+    if (name === 'platform') {
+      if ((req as Authed).who.ns !== '*') throw new RegistryError('FORBIDDEN', 'Only the platform team changes the platform part of the graph.');
+    } else owns(req, name);
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new RegistryError('INVALID', 'A subgraph name is lowercase letters, numbers and dashes.');
+    const doc = { sdl: String(req.body?.sdl ?? ''), url: String(req.body?.url ?? '') };
+    if (!/^https?:\/\/[^\s]+$/.test(doc.url)) throw new RegistryError('INVALID', 'The subgraph needs an http or https address.');
+    const candidate = await deps.graphs.candidate(name, doc);
+    if (!candidate.ok || !candidate.schema) throw new RegistryError('INVALID', 'This schema does not join the other teams\' schemas.', candidate.errors);
+    const problems: string[] = [];
+    for (const meta of await registry.list()) {
+      for (const record of await registry.versions(meta.key)) {
+        if (record.status === 'retired' || record.status === 'draft') continue;
+        try {
+          const { parse } = await import('graphql');
+          for (const [where, query] of [['query', record.file.query], ...Object.entries(record.file.actions ?? {}).map(([n, a]) => [`action ${n}`, a.mutation] as const)] as const) {
+            if (!query) continue;
+            for (const error of validate(candidate.schema, parse(query))) problems.push(`${meta.key} version ${record.version}, ${where}: ${error.message}`);
+          }
+        } catch (error) {
+          problems.push(`${meta.key} version ${record.version}: ${error instanceof Error ? error.message : 'does not parse'}`);
+        }
+      }
+    }
+    if (problems.length > 0) throw new RegistryError('INVALID', 'A screen version that can still be shown would break.', problems);
+    const version = await registry.putDoc('graph', name, doc, actor(req));
+    deps.graphs.forget();
+    return { version };
+  }));
+
+  router.get('/flags', handle(async () => {
+    const modules = await registry.docs<{ id: string; flags: string[] }>('module');
+    return modules.flatMap((m) => m.body.flags.map((key) => ({ key, module: m.id })));
+  }));
+  router.get('/components', handle(async () => (await registry.docs<TeamComponent[]>('components')).flatMap((d) => d.body.map((c) => ({ ...c, module: d.id })))));
+  router.get('/history/:kind/:id', handle(async (req) => registry.docHistory(String(req.params.kind) as never, String(req.params.id))));
+  router.get('/key/:id', handle(async (req) => ({ key: registryKey({ id: String(req.params.id) }) })));
+  return router;
+}

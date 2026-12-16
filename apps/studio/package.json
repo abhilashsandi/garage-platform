@@ -1,0 +1,31 @@
+{
+  "name": "@garage/studio",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "start": "next start -p 5300",
+    "dev": "next dev -p 5300",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@garage/components-web": "workspace:*",
+    "@garage/design-tokens": "workspace:*",
+    "@garage/renderer": "workspace:*",
+    "@garage/screen-schema": "workspace:*",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "@tailwindcss/postcss": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:"
+  }
+}

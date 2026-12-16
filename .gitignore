@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.next/
+.data/
+.env
+*_key*
+*.pem
+coverage/
+test-results/
+.generated/
+*.tgz
+!vendor/*.tgz
+dist-web/
+*.tsbuildinfo

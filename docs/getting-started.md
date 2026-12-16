@@ -1,0 +1,26 @@
+# Getting started
+
+1. Clone `garage-platform`, `garage-vehicles` and `garage-upkeep` into one folder.
+2. `cd garage-platform`, then `npm run doctor`. It checks Docker, Compose, ports, certificates, and that every address works at `127.0.0.1` and at `localhost`. Fix what it says.
+3. `npm run docker:up`. The first build takes a few minutes. When it ends, three jobs publish the teams' schemas, module files, screens and the app profiles. They retry until the other teams' schemas are in, so wait about 30 seconds.
+4. Open <http://127.0.0.1:5200> and sign in as **Dana** (manager at Northside Bakery). Open a vehicle: the page joins data from two teams.
+5. Sign out and sign in as **Lee** (a driver). He gets the default layout, no license numbers, no costs, and no Drivers page.
+6. Sign in as **Priya** (a manager at Harbor Florist). She sees none of Northside's vehicles.
+7. Open the studio, <http://127.0.0.1:5300>, as **Vera** (vehicles team). Open `vehicles.help`, change the text in the Outline, save a draft, publish it, and reload the website: it changed with no deploy. Roll it back.
+
+## What each person can do
+
+| Person | Business | Can |
+| --- | --- | --- |
+| Dana | Northside Bakery | Everything at Northside, license numbers included |
+| Lee | Northside Bakery | Look at Northside's vehicles, open his own vehicle, ask for service. No costs or license numbers |
+| Priya | Harbor Florist | Everything at Harbor, nothing at Northside |
+| Sam | Platform team | Publish anything in the studio |
+| Vera | Vehicles team | Publish `vehicles.*` and `drivers.*` screens |
+| Uma | Upkeep team | Publish `upkeep.*` screens |
+
+## When something does not start
+
+- `npm run docker:logs` follows every container. `docker ps` shows which are healthy.
+- A team job that keeps failing says why in its log: `docker logs garage-vehicles-publish-1`.
+- `npm run docker:reset` deletes everything stored (screens, flags, and each team's DynamoDB). Run `npm run docker:up` after it to start fresh.

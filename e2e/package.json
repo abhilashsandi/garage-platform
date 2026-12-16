@@ -1,0 +1,5 @@
+{
+  "name": "@garage/e2e", "version": "0.1.0", "private": true, "type": "module",
+  "scripts": { "browser": "playwright test", "build": "echo e2e has no build" },
+  "devDependencies": { "@playwright/test": "^1.55.0", "@axe-core/playwright": "^4.10.0" }
+}

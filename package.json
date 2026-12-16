@@ -1,0 +1,26 @@
+{
+  "name": "garage-platform",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": { "node": ">=24 <27" },
+  "scripts": {
+    "setup": "npx -y pnpm@12.26.0 install && npm run build",
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/no-business.mjs && node scripts/build.mjs && npx -y pnpm@12.26.0 -r --no-bail run test",
+    "test": "npx -y pnpm@12.26.0 -r --no-bail run test",
+    "doctor": "node scripts/doctor.mjs",
+    "tokens:update": "node packages/design-tokens/scripts/generate.mjs",
+    "domain:new": "node scripts/new-domain.mjs",
+    "packages:pack": "node scripts/pack.mjs",
+    "docker:up": "node scripts/docker.mjs up",
+    "docker:dev": "node scripts/docker.mjs dev",
+    "docker:tools": "node scripts/docker.mjs tools",
+    "docker:platform": "node scripts/docker.mjs platform",
+    "docker:down": "node scripts/docker.mjs down",
+    "docker:reset": "node scripts/docker.mjs reset",
+    "docker:logs": "node scripts/docker.mjs logs",
+    "e2e": "node --test e2e/api.test.mjs",
+    "e2e:browser": "npm --prefix e2e run browser"
+  }
+}
