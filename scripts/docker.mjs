@@ -28,13 +28,44 @@ writeFileSync(compose, `name: garage\ninclude:\n${files.map((f) => `  - path: ${
 const docker = (args, options = {}) => spawnSync('docker', ['compose', '-p', 'garage', '-f', compose, ...(command === 'tools' ? ['--profile', 'tools'] : []), ...args], { stdio: 'inherit', cwd: root, ...options });
 const done = (r) => process.exit(r.status ?? 1);
 
+/**
+ * `up -d` returns when the long-running services are healthy. The jobs that publish each team's schema and
+ * screens (and the profiles) run after that, and a team's screens may wait for another team's schema. So wait
+ * for them to finish before saying the stack is ready: a test or a person that starts at once sees every page.
+ */
+async function jobsFinished(seconds = 240) {
+  const jobs = () => {
+    const out = spawnSync('docker', ['ps', '-a', '--filter', 'label=com.docker.compose.project=garage', '--format', '{{.Names}}|{{.Status}}'], { encoding: 'utf8' }).stdout ?? '';
+    return out.split('\n').filter((l) => /(-publish-1|seed-1)\|/.test(l)).map((l) => l.split('|'));
+  };
+  const deadline = Date.now() + seconds * 1000;
+  while (Date.now() < deadline) {
+    const now = jobs();
+    const bad = now.filter(([, s]) => /Exited \((?!0\))/.test(s));
+    if (bad.length > 0) {
+      console.error(`A publish job failed: ${bad.map(([n]) => n).join(', ')}. See: npm run docker:logs`);
+      return { status: 1 };
+    }
+    if (now.length > 0 && now.every(([, s]) => /Exited \(0\)/.test(s))) {
+      console.log(`✓ The teams' schemas, modules and screens are published (${now.map(([n]) => n.replace(/^garage-|-1$/g, '')).join(', ')}).`);
+      return { status: 0 };
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  console.error('The publish jobs did not finish in time. See: npm run docker:logs');
+  return { status: 1 };
+}
+
 console.log(domains.length ? `Starting the platform with: ${domains.join(', ')}` : 'Starting the platform only.');
 switch (command) {
   case 'up':
   case 'tools':
   case 'platform':
-    done(docker(['up', '-d', '--build', '--remove-orphans', ...rest]));
-    break;
+  {
+    const up = docker(['up', '-d', '--build', '--remove-orphans', ...rest]);
+    if (up.status !== 0) done(up);
+    done(await jobsFinished());
+  }
   case 'dev':
     done(docker(['up', '--build', '--watch', '--remove-orphans', ...rest]));
     break;
