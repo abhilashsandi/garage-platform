@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { buildSchema, GraphQLError, parse, validate, type DocumentNode } from 'graphql';
-import type { Engine } from './engine.js';
-import { adapt, ownershipOf, UNAVAILABLE, type Answer, type Ownership } from './errors.js';
+import { adapt, missedSubgraph, ownershipOf, UNAVAILABLE, type Answer, type Ownership } from './errors.js';
 import { limitsRule } from './limits.js';
 import type { Narrow } from './narrow.js';
 import { say } from './say.js';
@@ -14,7 +13,7 @@ interface Params { query?: unknown; variables?: unknown; operationName?: unknown
  * there, or does not exist there, is done here: the sign-in check, the size of a query, and a token for each
  * team's subgraph, which a small script in the router puts on the call to that subgraph.
  */
-export function apolloEngine({ source, narrow, routerUrl, healthUrl, origins }: { source: SchemaSource; narrow: Narrow; routerUrl: string; healthUrl: string; origins: string[] }): Engine {
+export function routerGateway({ source, narrow, routerUrl, healthUrl, origins }: { source: SchemaSource; narrow: Narrow; routerUrl: string; healthUrl: string; origins: string[] }) {
   const refresh = () => source.refresh().catch((error: unknown) => say('no graph yet', { reason: error instanceof Error ? error.message : String(error) }));
   void refresh();
   setInterval(refresh, Number(process.env.GRAPH_POLL_MS ?? 10_000)).unref();
@@ -100,8 +99,9 @@ export function apolloEngine({ source, narrow, routerUrl, healthUrl, origins }: 
       say('the router did not answer', { reason: error instanceof Error ? error.message : String(error) });
       return failed(res, 200, UNAVAILABLE, 'UNAVAILABLE');
     }
-    // A query that does not fit the schema, or ran out of time, is an answer with errors, as with Hive.
+    // A query that does not fit the schema, or ran out of time, is an answer with errors, not a failed request.
     if ((status === 400 || status === 504) && Array.isArray(answer.errors)) status = 200;
+    if (missedSubgraph(answer)) source.reload();
     return send(res, status, adapt(answer, owners, document, typeof params.operationName === 'string' ? params.operationName : undefined));
   }
 
@@ -114,10 +114,10 @@ export function apolloEngine({ source, narrow, routerUrl, healthUrl, origins }: 
   };
 
   return {
+    /** The router starts only once the edge is healthy, so this means: the schema is there for it to read. */
     hasGraph: () => Boolean(source.current()),
-    // The router starts only once this is healthy, so healthy means: the schema is there for it to read.
-    healthy: () => Boolean(source.current()),
-    decorate(req, res) {
+    /** Headers needed on every answer, the edge's own refusals included. */
+    decorate(req: IncomingMessage, res: ServerResponse) {
       const origin = req.headers.origin;
       if (typeof origin === 'string' && origins.includes(origin)) {
         res.setHeader('access-control-allow-origin', origin);
@@ -126,7 +126,7 @@ export function apolloEngine({ source, narrow, routerUrl, healthUrl, origins }: 
         res.setHeader('vary', 'Origin');
       }
     },
-    async handle(req, res) {
+    async handle(req: IncomingMessage, res: ServerResponse) {
       const url = new URL(req.url ?? '/', 'http://edge');
       if (req.method === 'OPTIONS') {
         if (res.hasHeader('access-control-allow-origin')) res.setHeader('access-control-allow-methods', 'POST');

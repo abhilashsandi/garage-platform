@@ -1,6 +1,6 @@
 import { parse } from 'graphql';
 import { describe, expect, it } from 'vitest';
-import { adapt, ownershipOf, UNAVAILABLE } from './errors.js';
+import { adapt, missedSubgraph, ownershipOf, UNAVAILABLE } from './errors.js';
 
 // The parts of a combined schema that say who owns what.
 const supergraph = `
@@ -62,5 +62,13 @@ describe('errors from the router', () => {
 
   it('keeps the path when there is nothing better to say', () => {
     expect(paths('{ item { notes } }', null, down([]))).toEqual(['']);
+  });
+});
+
+describe('a subgraph that was not reached', () => {
+  it('is told apart from an error a subgraph gave itself', () => {
+    expect(missedSubgraph({ errors: [down(['item'])] })).toBe(true);
+    expect(missedSubgraph({ errors: [down(['item'], 'notes', 'FORBIDDEN')] })).toBe(false);
+    expect(missedSubgraph({ data: {} })).toBe(false);
   });
 });

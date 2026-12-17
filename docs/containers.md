@@ -1,6 +1,6 @@
 # The Docker containers
 
-`npm run docker:up` starts 17 containers: nine from the platform, and for each team a database, a backend service, a subgraph and a publish job. All ports are on `127.0.0.1`. The first block belongs to the platform repo; the second and third to the two team repos.
+`npm run docker:up` starts 19 containers: eleven from the platform, and for each team a database, a backend service, a subgraph and a publish job. All ports are on `127.0.0.1`. The first block belongs to the platform repo; the second and third to the two team repos.
 
 ```
 npm run docker:up        # everything below, except the table viewer
@@ -19,8 +19,9 @@ npm run docker:logs      # follow every container's log
 | `identity` | 5430 | The **sign-in stub**. Knows the made-up people (Dana, Lee, Priya, Vera, Uma, Sam) and signs their tokens (RS256). Publishes its signing keys at `/jwks.json`. Also signs tokens for each team's publish job It also swaps a person's token for a short one made for a single subgraph (`/exchange`, for the gateway only). |
 | `flags` | 5420 | The **flag service**. Speaks OFREP, the open flag protocol. Its web page lists every team's flags (from their module files) and lets each team switch its own | `identity` | Volume `flags-data` |
 | `screens` | 5410 | The **screen service**: Apollo Server on Express. Answers `screen`, `navigation` and `runAction`; picks the version, runs the screen's own query back through the gateway, removes what the person may not see; hosts the registry API the studio uses; composes the teams' schemas | `dynamodb`, `identity`, `flags` | Reads and writes the registry |
-| `gateway` | 5400 | **Hive Gateway**, in front of everything. Checks the token, limits each person, limits query depth, fields and size, joins the subgraphs, reloads the combined schema when a team publishes. Keeps the last good schema if the screen service is away | `screens` | Volume `gateway-data` (last good schema) It gives each team's subgraph a token made for that subgraph alone. |
-| `web` | 5200 | The **website**: Next.js with Tailwind. Draws every screen on the server, then takes over in the browser. Keeps the signed token in a cookie the page cannot read | `gateway` | |
+| `gateway` | 5400 | The **gateway**, in front of everything: our own small Node service. Checks the token, limits each person, limits query depth, fields and size, and passes the query to `router`. Fetches the combined schema when a team publishes, and keeps the last good one if the screen service is away | `screens` | Volume `gateway-data` (last good schema) It gives each team's subgraph a token made for that subgraph alone. |
+| `router` | | **Apollo Router**. Joins the subgraphs: plans each query, calls them, and merges the answers. Reads the schema file the gateway writes. No published port: only the gateway calls it. Elastic License v2, no Apollo account | `gateway` | Reads volume `gateway-data` |
+| `web` | 5200 | The **website**: Next.js with Tailwind. Draws every screen on the server, then takes over in the browser. Keeps the signed token in a cookie the page cannot read | `router` | |
 | `studio` | 5300 | The **studio**: Next.js. Edit, preview, save, publish, roll out, roll back | `screens` | |
 | `mobile-web` | 5250 | The **phone app, built for the browser**, served by a tiny file server. For a quick look and for the browser tests. The simulator and emulator versions run on the computer itself | | |
 | `seed` | | A **job** that publishes the app profiles, then ends | `screens` | |
@@ -47,6 +48,7 @@ npm run docker:logs      # follow every container's log
 
 - **`garage-platform`** is one image for `identity`, `flags`, `screens`, `gateway`, `web`, `studio` and `seed`. Each container runs its own start command. One image keeps the build to one install.
 - **`garage-mobile-web`** is the phone app exported for the browser and served by a small file server.
+- `router` is Apollo's own image from `ghcr.io`, and `dynamodb` and `jaeger` are theirs; none of the three is built here.
 - Each team has its own image (`garage-vehicles`, `garage-upkeep`) used by its three containers.
 
 ## Networks and storage

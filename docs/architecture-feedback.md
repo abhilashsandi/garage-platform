@@ -2,7 +2,7 @@
 
 What building and running Garage showed about the design. The list of changes to the architecture document is kept outside the repos.
 
-- **Hive Gateway** joined two Apollo subgraphs, checked tokens against a remote key list and limited requests per person. An invalid token came back as 400, so a small wrapper checks first. It has no depth setting, so a plugin limits depth, fields and aliases.
+- **Hive Gateway** (since replaced by [Apollo Router](apollo-router-migration.md)) joined two Apollo subgraphs, checked tokens against a remote key list and limited requests per person. An invalid token came back as 400, so a small wrapper checks first. It has no depth setting, so a plugin limits depth, fields and aliases.
 - **`layout: JSON!`** held the whole screen. New components, new layouts and changed text never touched the GraphQL schema.
 - **A screen needs `params`** to say which record it shows.
 - **A refused request must not be remembered under its idempotency key.** The corrected form was refused as the old answer.

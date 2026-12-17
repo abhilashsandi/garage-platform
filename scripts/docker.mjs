@@ -15,14 +15,7 @@ const [command = 'up', ...restWithDebug] = process.argv.slice(2);
 // `--debug` shows what services say to each other (the GraphQL queries and their answers); `--debug=all` adds the REST
 // calls; `--debug=graphql,http` picks. A page drawn on the server makes its calls where the browser cannot see them.
 const debugFlag = restWithDebug.find((a) => a === '--debug' || a.startsWith('--debug='));
-// `--gateway=apollo` runs Apollo Router behind the same edge instead of Hive. Hive is the default.
-const gatewayFlag = restWithDebug.find((a) => a.startsWith('--gateway='));
-const gateway = gatewayFlag?.split('=')[1] ?? 'hive';
-if (!['hive', 'apollo'].includes(gateway)) {
-  console.error(`--gateway is hive or apollo, not "${gateway}".`);
-  process.exit(1);
-}
-const rest = restWithDebug.filter((a) => a !== debugFlag && a !== gatewayFlag);
+const rest = restWithDebug.filter((a) => a !== debugFlag);
 if (debugFlag) process.env.GARAGE_DEBUG = debugFlag.includes('=') ? debugFlag.split('=')[1] : 'graphql';
 if (process.env.GARAGE_DEBUG) console.log(`Debug output on: ${process.env.GARAGE_DEBUG}. The calls between services are printed in the log of the service that makes them.`);
 
@@ -42,16 +35,13 @@ spawnSync('node', [join(root, 'scripts', 'team-components.mjs')], { stdio: 'inhe
 
 const domains = command === 'platform' ? [] : readdirSync(projects).filter((d) => d.startsWith('garage-') && d !== 'garage-platform' && existsSync(join(projects, d, 'docker-compose.yml')));
 const dev = command === 'dev';
-const base = join(root, dev ? 'docker-compose.dev.yml' : 'docker-compose.yml');
-// A list of files under one include is one compose file laid over the other.
-const platform = gateway === 'apollo' ? [base, join(root, 'docker-compose.apollo.yml')] : [base];
-const files = [platform, ...domains.map((d) => join(projects, d, dev && existsSync(join(projects, d, 'docker-compose.dev.yml')) ? 'docker-compose.dev.yml' : 'docker-compose.yml'))];
+const files = [join(root, dev ? 'docker-compose.dev.yml' : 'docker-compose.yml'), ...domains.map((d) => join(projects, d, dev && existsSync(join(projects, d, 'docker-compose.dev.yml')) ? 'docker-compose.dev.yml' : 'docker-compose.yml'))];
 
 // Each file is read from its own folder, so build paths in each stay relative to its repo.
 const generated = join(root, '.generated');
 mkdirSync(generated, { recursive: true });
 const compose = join(generated, 'compose.yml');
-writeFileSync(compose, `name: garage\ninclude:\n${files.map((f) => `  - path: ${JSON.stringify([f].flat().map((p) => p.replaceAll('\\', '/')))}`).join('\n')}\n`);
+writeFileSync(compose, `name: garage\ninclude:\n${files.map((f) => `  - path: ${JSON.stringify(f.replaceAll('\\', '/'))}`).join('\n')}\n`);
 
 const docker = (args, options = {}) => spawnSync('docker', ['compose', '-p', 'garage', '-f', compose, ...(command === 'tools' ? ['--profile', 'tools'] : []), ...args], { stdio: 'inherit', cwd: root, ...options });
 const done = (r) => process.exit(r.status ?? 1);
@@ -84,14 +74,13 @@ async function jobsFinished(seconds = 240) {
   return { status: 1 };
 }
 
-if (gateway === 'apollo') console.log('Gateway: Apollo Router behind the edge (Elastic License v2, no Apollo account).');
 console.log(domains.length ? `Starting the platform with: ${domains.join(', ')}` : 'Starting the platform only.');
 
 // Fail in seconds what would otherwise fail after a long build: a network that inspects HTTPS, a certificate that
 // does not reach an image. GARAGE_SKIP_PREFLIGHT=1 skips it.
 if (['up', 'dev', 'tools', 'platform'].includes(command) && process.env.GARAGE_SKIP_PREFLIGHT !== '1') {
   const { preflight } = await import('./preflight.mjs');
-  const problems = preflight({ repos: [root, ...domains.map((d) => join(projects, d))], certFile: process.env.NODE_EXTRA_CA_CERTS, images: gateway === 'apollo' ? ['ghcr.io/apollographql/router:v2.19.2'] : [] });
+  const problems = preflight({ repos: [root, ...domains.map((d) => join(projects, d))], certFile: process.env.NODE_EXTRA_CA_CERTS, images: ['ghcr.io/apollographql/router:v2.19.2'] });
   if (problems.length > 0) {
     for (const p of problems) console.error(`\n✗ ${p}`);
     console.error('\nStopped before building, so you do not wait for a build that cannot finish. Fix the above and run the same command again.');

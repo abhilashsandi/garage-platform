@@ -3,13 +3,16 @@ import { buildSchema, getNamedType, isObjectType, Kind, type ConstArgumentNode, 
 /**
  * Apollo Router reports a team that did not answer at the object its fields were to be added to: `order`,
  * although only `order.notes` is missing. The screen service turns an error's path into "this part of the
- * page is missing", so here each such error is put on the missing fields themselves, as Hive does it. The
+ * page is missing", so here each such error is put on the missing fields themselves. The
  * message is replaced too: the router's one names the subgraph and the network error.
  */
 export const UNAVAILABLE = 'A service is not available right now. Try again in a moment.';
 
 /** What the router says when a subgraph gave no usable answer, as opposed to what a subgraph said itself. */
 const NO_ANSWER = new Set(['SUBREQUEST_HTTP_ERROR', 'SUBREQUEST_MALFORMED_RESPONSE', 'SUBREQUEST_ERROR', 'GATEWAY_TIMEOUT', 'REQUEST_TIMEOUT']);
+
+/** True when some subgraph gave no usable answer. */
+export const missedSubgraph = (answer: Answer) => Boolean(answer.errors?.some((e) => NO_ANSWER.has(String(e.extensions?.code))));
 
 type Path = (string | number)[];
 export interface GatewayError { message: string; path?: Path; locations?: unknown; extensions?: Record<string, unknown> }

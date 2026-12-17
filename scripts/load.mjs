@@ -1,8 +1,7 @@
-// The same load on whichever gateway the stack is running, for a side by side on one computer:
-//   RATE_LIMIT=10000000 npm run docker:up                       then  node scripts/compare-gateways.mjs
-//   RATE_LIMIT=10000000 npm run docker:up -- --gateway=apollo   then  node scripts/compare-gateways.mjs
-// The limit is raised because one person makes all the requests. A laptop result compares the two; it says
-// nothing about what either does in production.
+// A steady load on the gateway of the running stack, to compare before and after a change on one computer:
+//   RATE_LIMIT=10000000 npm run docker:up     then  node scripts/load.mjs
+// The limit is raised because one person makes all the requests. A laptop result says nothing about what it
+// does in production.
 import { execFileSync } from 'node:child_process';
 
 const GW = process.env.GATEWAY ?? 'http://127.0.0.1:5400/graphql';
@@ -12,7 +11,6 @@ const AT_ONCE = Number(process.env.AT_ONCE ?? 10);
 const ctx = { app: 'garage-web', platform: 'web', rendererVersion: '1.1.0' };
 
 const token = (await (await fetch(`${IDENTITY}/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: 'dana' }) })).json()).token;
-const engine = (await (await fetch(new URL('/health', GW))).json()).engine;
 
 const SCREEN = 'query($id: ID!, $params: JSON, $ctx: ClientContext!) { screen(id: $id, params: $params, ctx: $ctx) { id version layout data problems { path reason } } }';
 const ACTION = 'mutation($input: RunActionInput!, $ctx: ClientContext!) { runAction(input: $input, ctx: $ctx) { ok fieldProblems { field } } }';
@@ -52,11 +50,11 @@ async function run(send, count) {
   return { median: at(0.5), p95: at(0.95), perSecond: Math.round(count / ((Date.now() - started) / 1000)), failed };
 }
 
-console.log(`gateway: ${engine}   ${REQUESTS} requests each, ${AT_ONCE} at once`);
+console.log(`${REQUESTS} requests each, ${AT_ONCE} at once`);
 for (const [name, send] of Object.entries(scenarios)) {
   await run(send, 200); // warm up
   const r = await run(send, REQUESTS);
   console.log(`${name.padEnd(26)} median ${String(r.median).padStart(6)} ms   95th ${String(r.p95).padStart(6)} ms   ${String(r.perSecond).padStart(4)}/s   failed ${r.failed}`);
 }
-const containers = ['garage-gateway-1', ...(engine === 'apollo' ? ['garage-router-1'] : [])];
+const containers = ['garage-gateway-1', 'garage-router-1'];
 console.log('memory after the load:', execFileSync('docker', ['stats', '--no-stream', '--format', '{{.Name}} {{.MemUsage}}', ...containers], { encoding: 'utf8' }).trim().replaceAll('\n', ' | '));

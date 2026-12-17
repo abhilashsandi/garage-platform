@@ -86,7 +86,7 @@
     {
       "id": "gateway",
       "type": "cloud",
-      "label": "Hive Gateway",
+      "label": "Gateway + Router",
       "sublabel": "token, limits, joins :5400",
       "pos": [
         390,

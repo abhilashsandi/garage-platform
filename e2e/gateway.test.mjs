@@ -1,4 +1,4 @@
-// What the gateway must do, whichever engine is inside it. Runs against the stack in Docker, after api.test.mjs.
+// What the gateway must do, whatever joins the subgraphs behind it. Runs against the stack in Docker, after api.test.mjs.
 // Some of these stop a container and start it again, and the last one uses up one person's requests for a minute.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -105,6 +105,29 @@ describe('the gateway', () => {
       const screen = await page('dana', 'vehicles.detail', { id: 'v1' });
       assert.equal(code(screen), 'UNAVAILABLE');
     });
+  });
+
+  it('finds a team again after its subgraph comes back at another address', async () => {
+    const graph = 'garage-vehicles-graph-1';
+    const address = () => docker('inspect', '-f', '{{(index .NetworkSettings.Networks "garage_default").IPAddress}}', graph);
+    const ask = () => gql('dana', '{ vehicles(first: 1) { rows { id } } }');
+    assert.equal((await ask()).body.data?.vehicles.rows.length, 1);
+    const before = await address();
+    await without(graph, async () => {
+      // Something else takes the freed address, as happens when a container is replaced.
+      await docker('run', '-d', '--rm', '--name', 'garage-address-holder', '--network', 'garage_default', 'node:24-alpine', 'sleep', '60');
+    });
+    try {
+      assert.notEqual(await address(), before, 'the subgraph moved');
+      let found = false;
+      for (let i = 0; i < 20 && !found; i += 1) {
+        found = Boolean((await ask()).body.data?.vehicles);
+        if (!found) await sleep(1000);
+      }
+      assert.ok(found, 'the gateway reaches the subgraph at its new address');
+    } finally {
+      await docker('rm', '-f', 'garage-address-holder');
+    }
   });
 
   it('keeps answering from the last good schema while the screen service is down', async () => {

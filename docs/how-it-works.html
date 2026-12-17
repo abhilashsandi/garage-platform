@@ -110,7 +110,7 @@ button[aria-pressed=true],button.go{background:var(--acc);border-color:var(--acc
 <marker id="m1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ac"/></marker>
 </defs>
 <rect class="grp" x="450" y="110" width="190" height="200" rx="10"/>
-<text class="t" x="466" y="134">Hive Gateway · 5400</text>
+<text class="t" x="466" y="134">Gateway + Router · 5400</text>
 <text class="s" x="466" y="160">checks the token</text><text class="s" x="466" y="180">limits each person</text><text class="s" x="466" y="200">joins the subgraphs</text><text class="s" x="466" y="220">reloads the schema</text>
 <rect class="box" x="20" y="50" width="150" height="56" rx="6"/><text class="t" x="95" y="74" text-anchor="middle">Browser</text><text class="s" x="95" y="92" text-anchor="middle">a customer</text>
 <rect class="box" x="20" y="180" width="150" height="56" rx="6"/><text class="t" x="95" y="204" text-anchor="middle">Phone</text><text class="s" x="95" y="222" text-anchor="middle">Expo app</text>
@@ -349,7 +349,7 @@ button[aria-pressed=true],button.go{background:var(--acc);border-color:var(--acc
 <dt>apps/web</dt><dd>The website: Next.js, Tailwind.</dd>
 <dt>apps/studio</dt><dd>The editor.</dd>
 <dt>apps/mobile</dt><dd>The phone app: Expo.</dd>
-<dt>apps/gateway</dt><dd>Hive Gateway, with its token, limit and reload rules.</dd>
+<dt>apps/gateway</dt><dd>Our token, limit and reload rules, in front of Apollo Router (settings in apps/router).</dd>
 <dt>apps/screen-service</dt><dd>Screens, navigation, actions and the registry API.</dd>
 <dt>apps/flags, apps/identity-stub</dt><dd>The flag service; made-up people and tokens.</dd>
 <dt>packages/</dt><dd>screen-schema, registry, renderer, components-web and native, design-tokens, subgraph-kit, cli.</dd>
@@ -426,7 +426,7 @@ button[aria-pressed=true],button.go{background:var(--acc);border-color:var(--acc
 {
 const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const N=[['Person',''],['App','web or phone'],['Gateway','Hive'],['Screens','service and registry'],['Teams','subgraph and backend'],['Studio','editing']];
+const N=[['Person',''],['App','web or phone'],['Gateway','Apollo Router'],['Screens','service and registry'],['Teams','subgraph and backend'],['Studio','editing']];
 const Fl={'Open a page':[
 [0,1,'Dana opens a vehicle','The address /vehicles/detail?id=v1 is the screen vehicles.detail with the param id. On the web, Next.js asks on the server, so the page arrives as finished HTML.','GET /vehicles/detail?id=v1'],
 [1,2,'The app asks the gateway for the screen','One GraphQL question with her token: which screen, which params, and which app and renderer version this is.','query { screen(\n  id: "vehicles.detail",\n  params: { id: "v1" },\n  ctx: { platform: "web",\n         app: "garage-web",\n         rendererVersion: "1.1.0" }\n) { version layout data problems } }'],

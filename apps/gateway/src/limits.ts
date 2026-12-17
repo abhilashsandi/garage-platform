@@ -35,9 +35,3 @@ export function limitsRule({ maxDepth = 12, maxFields = 400, maxAliases = 20 } =
     };
   };
 }
-
-export const limitsPlugin = (options?: Parameters<typeof limitsRule>[0]) => ({
-  onValidate({ addValidationRule }: { addValidationRule: (rule: ReturnType<typeof limitsRule>) => void }) {
-    addValidationRule(limitsRule(options));
-  },
-});

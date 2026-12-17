@@ -36,6 +36,8 @@ services:
   # The gateway runs as built: it is rebuilt with npm run docker:up when its code changes.
   gateway:
     extends: { file: docker-compose.yml, service: gateway }
+  router:
+    extends: { file: docker-compose.yml, service: router }
   web:
     extends: { file: docker-compose.yml, service: web }
     # Next.js in development makes .next/dev at start, and the image's own user may not write there.

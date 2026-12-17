@@ -55,7 +55,7 @@ export function preflight({ repos, certFile, images = [] }) {
   for (const image of images) {
     if (spawnSync('docker', ['image', 'inspect', image], { encoding: 'utf8' }).status === 0) continue;
     console.log(`Fetching ${image} ...`);
-    if (spawnSync('docker', ['pull', image], { stdio: 'inherit', timeout: 600000 }).status !== 0) problems.push(`The image ${image} could not be fetched. The network may block its registry. Run without --gateway=apollo, or allow the address.`);
+    if (spawnSync('docker', ['pull', image], { stdio: 'inherit', timeout: 600000 }).status !== 0) problems.push(`The image ${image} could not be fetched. The network may block its registry. Allow the address, then run this again.`);
   }
 
   if (certFile) {

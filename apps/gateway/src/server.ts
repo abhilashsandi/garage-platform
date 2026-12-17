@@ -1,37 +1,28 @@
 import { createServer } from 'node:http';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { startServerSpan, startTracing } from '@garage/subgraph-kit';
-import type { Engine } from './engine.js';
 import { createLimiter } from './limit.js';
 import { createNarrow } from './narrow.js';
+import { routerGateway } from './router.js';
 import { say } from './say.js';
 import { createSchemaSource } from './schema-file.js';
 
-// The edge: what every request passes, whichever engine joins the subgraphs behind it.
+// The edge: what every request passes before Apollo Router, which joins the subgraphs behind it.
 const port = Number(process.env.PORT ?? 5400);
 const supergraphUrl = process.env.SUPERGRAPH_URL ?? 'http://screens:5410/supergraph.graphql';
 const jwksUri = process.env.IDENTITY_JWKS_URL ?? 'http://identity:5430/jwks.json';
 const lastGood = process.env.SUPERGRAPH_FILE ?? '/data/supergraph.graphql';
 const origins = (process.env.CORS_ORIGINS ?? '').split(',').filter(Boolean);
-const production = process.env.NODE_ENV === 'production';
 const identityUrl = process.env.IDENTITY_URL ?? new URL(jwksUri).origin;
-const engineName = process.env.GATEWAY_ENGINE ?? 'hive';
+const routerUrl = process.env.ROUTER_URL ?? 'http://router:4000/graphql';
+const healthUrl = process.env.ROUTER_HEALTH_URL ?? 'http://router:8088/health';
 
 startTracing('gateway');
 
 const source = createSchemaSource({ url: supergraphUrl, file: lastGood });
 const narrow = createNarrow(identityUrl);
 
-// Only the chosen engine is loaded.
-async function createEngine(): Promise<Engine> {
-  if (engineName === 'hive') return (await import('./engine-hive.js')).hiveEngine({ source, narrow, jwksUri, origins, production });
-  if (engineName === 'apollo') {
-    const routerUrl = process.env.ROUTER_URL ?? 'http://router:4000/graphql';
-    return (await import('./engine-apollo.js')).apolloEngine({ source, narrow, routerUrl, healthUrl: process.env.ROUTER_HEALTH_URL ?? 'http://router:8088/health', origins });
-  }
-  throw new Error(`GATEWAY_ENGINE is "${engineName}". It is hive or apollo.`);
-}
-const engine = await createEngine();
+const router = routerGateway({ source, narrow, routerUrl, healthUrl, origins });
 
 const keys = createRemoteJWKSet(new URL(jwksUri), { cooldownDuration: 2000 });
 const good = new Map<string, { sub: string; until: number }>();
@@ -73,15 +64,15 @@ const refuse = (res: import('node:http').ServerResponse, status: number, message
 };
 
 createServer(async (req, res) => {
-  engine.decorate?.(req, res);
+  router.decorate(req, res);
   if (req.url === '/health') {
     res.setHeader('content-type', 'application/json');
-    const ok = engine.healthy?.() ?? true;
+    const ok = router.hasGraph();
     res.statusCode = ok ? 200 : 503;
-    return void res.end(JSON.stringify({ ok, service: 'gateway', engine: engineName, graph: engine.hasGraph() }));
+    return void res.end(JSON.stringify({ ok, service: 'gateway', graph: ok }));
   }
-  if (req.method === 'OPTIONS' || req.url === '/ready' || req.url === '/healthcheck') return void engine.handle(req, res);
-  // One span for this call. Its header replaces the caller's, so Hive passes the gateway's own span on to the subgraphs.
+  if (req.method === 'OPTIONS' || req.url === '/ready' || req.url === '/healthcheck') return void router.handle(req, res);
+  // One span for this call. Its header replaces the caller's, so the router passes the gateway's own span on to the subgraphs.
   const traced = startServerSpan(`${req.method} ${req.url}`, typeof req.headers.traceparent === 'string' ? req.headers.traceparent : undefined, { 'http.method': req.method ?? '' });
   req.headers['traceparent'] = traced.traceparent;
   res.setHeader('x-trace-id', traced.traceId);
@@ -96,7 +87,7 @@ createServer(async (req, res) => {
   const address = addressOf(req);
   if (!req.headers.authorization) {
     if (!perAddress.allow(undefined, address)) return void refuse(res, 429, 'Too many requests. Try again in a moment.', 'RATE_LIMITED', { 'retry-after': '30' });
-    return void engine.handle(req, res);
+    return void router.handle(req, res);
   }
   const sub = await whoIs(req.headers.authorization);
   if (!sub) {
@@ -106,5 +97,5 @@ createServer(async (req, res) => {
   }
   // A good token is limited by the person it names. Anyone can send any header; only a signed token says who.
   if (!perPerson.allow(`sub:${sub}`, undefined)) return void refuse(res, 429, 'Too many requests. Try again in a moment.', 'RATE_LIMITED', { 'retry-after': '30' });
-  return void engine.handle(req, res);
-}).listen(port, '0.0.0.0', () => say('listening', { port, engine: engineName }));
+  return void router.handle(req, res);
+}).listen(port, '0.0.0.0', () => say('listening', { port }));

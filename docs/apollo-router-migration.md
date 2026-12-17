@@ -1,10 +1,9 @@
 # Spec: move the gateway from Hive to Apollo Router
 
-Status: **built on the branch `feat/apollo-router` (phases 0 to 4). Not merged; the choice (phase 5) is open.** Hive is still the default. Results are in [section 6a](#6a-results).
+Status: **done. Apollo Router is the gateway.** Hive was removed; the last version that ran on it is on the `hive` branch. The sections below are the plan as written while both existed, with the results in [section 6a](#6a-results).
 
 ```bash
-npm run docker:up                        # Hive, as before
-npm run docker:up -- --gateway=apollo    # Apollo Router behind the same edge
+npm run docker:up     # Apollo Router behind the gateway
 ```
 
 ## 1. Goal
@@ -249,10 +248,14 @@ No request failed on either.
 
 **Reading it:** for pages and forms, the speed difference is smaller than the difference between one round and the next. Most of a page's time is outside the gateway. Apollo used less memory and started sooner. This says nothing about behaviour at production load.
 
+### Found while removing Hive: Router keeps old addresses
+
+Router caches the address of each subgraph for as long as the name server says, which is ten minutes in Docker, and version 2.19.2 has no setting to shorten it. A subgraph container that is replaced (a rebuild, a redeploy) gets a new address and is not found until the ten minutes are over. Hive did not do this. The gateway now tells Router to load the schema again when a subgraph cannot be reached, at most once in ten seconds, and Router asks for the addresses again. **The request that noticed still fails.** `e2e/gateway.test.mjs` moves a subgraph to prove it.
+
 ## 7. Going back
 
-- **During the work:** leave out `--gateway=apollo`. No data changes, and the registry and databases are the same for both.
-- **Composition:** undo one commit. Published schemas are stored as the teams wrote them, so they are simply combined again.
+- **Gateway:** the `hive` branch holds the platform as it ran on Hive. No data differs: the registry and databases are the same for both. That branch gets none of the later changes by itself.
+- **Composition:** published schemas are stored as the teams wrote them, so either library simply combines them again.
 
 ## 8. Done when
 
@@ -265,7 +268,7 @@ No request failed on either.
 - [x] Load results are recorded
 - [x] Going back to Hive has been tried
 
-Also not tried: `docker:dev` with `--gateway=apollo` (the compose files were only validated), and the CI run, which starts once the branch is pushed.
+The choice (phase 5) was made: Apollo, with Hive removed at once and kept on the `hive` branch instead of for one release in the code.
 
 ## 9. Later, with a GraphOS plan
 

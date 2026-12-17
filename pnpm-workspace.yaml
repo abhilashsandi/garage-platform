@@ -16,7 +16,6 @@ catalog:
   '@apollo/subgraph': 2.17.1
   '@as-integrations/express5': ^2.0.0
   graphql: ^17.0.0
-  '@graphql-hive/gateway': 3.1.1
   '@apollo/composition': 2.14.5
   jose: ^6.1.0
   ajv: ^8.17.1
@@ -59,11 +58,6 @@ allowBuilds:
   unrs-resolver: false
   protobufjs: false
 minimumReleaseAgeExclude:
-  - '@graphql-hive/gateway-runtime@3.1.1'
-  - '@graphql-hive/gateway@3.1.1'
-  - '@graphql-hive/plugin-opentelemetry@2.0.4'
-  - '@graphql-hive/pubsub@3.0.1'
-  - '@graphql-mesh/plugin-prometheus@3.0.4'
   - '@next/env@16.5.2'
   - '@next/swc-darwin-arm64@16.5.2'
   - '@next/swc-darwin-x64@16.5.2'
