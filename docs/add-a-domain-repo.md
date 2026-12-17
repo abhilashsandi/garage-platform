@@ -38,6 +38,10 @@ docker-compose.yml  and docker-compose.dev.yml for live changes
 
 Put the definition in `components/components.json` (type, since, props, a fallback for older apps) and the drawing in `components/web/Name.tsx` and `components/native/Name.tsx`. `docker:up` copies them into the apps. An older app draws the fallback. See `garage-vehicles/components` for `VinCard`.
 
+## Packages and the lock file
+
+The image is built with `npm ci`, from `package-lock.json`, so a new release of a package cannot change or break a build on its own. So run `npm install` before the first build, and commit `package-lock.json` whenever you add or update a package.
+
 ## Giving your service its own database
 
 `garage-vehicles` and `garage-upkeep` each have their own DynamoDB (DynamoDB Local in Docker, apart from the platform's registry). To do the same in a new repo:
