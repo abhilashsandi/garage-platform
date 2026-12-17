@@ -25,5 +25,6 @@ Start with **getting started**, then **create a new layout**.
 | [The phone app](mobile.md) | Running it, offline, older apps |
 | [Docker and the Mac](docker-and-mac.md) | `docker:up`, `docker:dev`, addresses, problems |
 | [Decision trees](decision-trees.md) | Does this need a deploy? Where does it live? |
+| [Spec: from Hive to Apollo Router](apollo-router-migration.md) | Draft plan for trying Apollo Router as the gateway: design, risks, phases. Not built |
 | [What running this taught](architecture-feedback.md) | Findings from building and testing |
 | [Continue this project](continue-prompt.md) | A prompt for a new agent or a new computer |
