@@ -1,117 +1,35 @@
-import { createGatewayRuntime } from '@graphql-hive/gateway';
-import { createRemoteJwksSigningKeyProvider, useJWT } from '@graphql-mesh/plugin-jwt-auth';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { GraphQLError } from 'graphql';
-import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { dirname } from 'node:path';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { startServerSpan, startTracing } from '@garage/subgraph-kit';
+import type { Engine } from './engine.js';
 import { createLimiter } from './limit.js';
-import { limitsPlugin } from './limits.js';
+import { createNarrow } from './narrow.js';
+import { say } from './say.js';
+import { createSchemaSource } from './schema-file.js';
 
+// The edge: what every request passes, whichever engine joins the subgraphs behind it.
 const port = Number(process.env.PORT ?? 5400);
 const supergraphUrl = process.env.SUPERGRAPH_URL ?? 'http://screens:5410/supergraph.graphql';
 const jwksUri = process.env.IDENTITY_JWKS_URL ?? 'http://identity:5430/jwks.json';
 const lastGood = process.env.SUPERGRAPH_FILE ?? '/data/supergraph.graphql';
 const origins = (process.env.CORS_ORIGINS ?? '').split(',').filter(Boolean);
 const production = process.env.NODE_ENV === 'production';
-const say = (message: string, extra: Record<string, unknown> = {}) => console.log(JSON.stringify({ level: 'info', service: 'gateway', message, ...extra }));
+const identityUrl = process.env.IDENTITY_URL ?? new URL(jwksUri).origin;
+const engineName = process.env.GATEWAY_ENGINE ?? 'hive';
 
 startTracing('gateway');
 
-let current: string | undefined = existsSync(lastGood) ? readFileSync(lastGood, 'utf8') : undefined;
+const source = createSchemaSource({ url: supergraphUrl, file: lastGood });
+const narrow = createNarrow(identityUrl);
 
-/** The combined graph from the registry. When it cannot be read or does not load, the last good one stays. */
-async function supergraph(): Promise<string> {
-  try {
-    const response = await fetch(supergraphUrl, { signal: AbortSignal.timeout(5000) });
-    if (response.ok) {
-      const text = await response.text();
-      if (text !== current) {
-        say('a new graph was loaded');
-        current = text;
-        try {
-          mkdirSync(dirname(lastGood), { recursive: true });
-          writeFileSync(lastGood, text);
-        } catch { /* the copy on disk is a bonus */ }
-      }
-    }
-  } catch (error) {
-    say('could not read the graph; keeping the last good one', { reason: error instanceof Error ? error.message : String(error) });
-  }
-  if (!current) throw new Error('The graph is not available yet.');
-  return current;
+// Only the chosen engine is loaded.
+async function createEngine(): Promise<Engine> {
+  if (engineName === 'hive') return (await import('./engine-hive.js')).hiveEngine({ source, narrow, jwksUri, origins, production });
+  throw new Error(`GATEWAY_ENGINE is "${engineName}". It is hive or apollo.`);
 }
-
-const gateway = createGatewayRuntime({
-  supergraph,
-  pollingInterval: Number(process.env.GRAPH_POLL_MS ?? 10_000),
-  propagateHeaders: {
-    async fromClientToSubgraphs({ request, subgraphName }) {
-      const out: Record<string, string> = {};
-      const key = request.headers.get('idempotency-key');
-      if (key) out['idempotency-key'] = key;
-      // The trace goes to every subgraph, so one page is one trace from here to the databases.
-      const trace = request.headers.get('traceparent');
-      if (trace) out['traceparent'] = trace;
-      const authorization = request.headers.get('authorization');
-      if (!authorization) return out;
-      if (subgraphName === 'platform') {
-        // The screen service acts for the person (it runs a screen's own query as them), so it gets their token.
-        out['authorization'] = authorization;
-        const inner = request.headers.get('x-garage-inner');
-        if (inner) out['x-garage-inner'] = inner;
-        return out;
-      }
-      // A team's subgraph gets a short token made for it alone. It cannot be replayed anywhere else.
-      const narrow = await narrowFor(authorization, subgraphName);
-      // Without it the subgraph would answer "sign in", and every app would send people to sign in. It is a service problem, so say so.
-      if (!narrow) throw new GraphQLError('A service is not available right now. Try again in a moment.', { extensions: { code: 'UNAVAILABLE' } });
-      out['authorization'] = `Bearer ${narrow}`;
-      return out;
-    },
-  },
-  plugins: () => [
-    useJWT({
-      signingKeyProviders: [createRemoteJwksSigningKeyProvider({ jwksUri })],
-      tokenVerification: { issuer: 'garage-identity', audience: 'garage' },
-      reject: { missingToken: true, invalidToken: true },
-    }),
-    limitsPlugin(),
-  ] as never,
-  upstreamTimeout: 7000,
-  disableIntrospection: { disableIf: () => production },
-  cors: origins.length > 0 ? { origin: origins, credentials: true, allowedHeaders: ['content-type', 'authorization', 'idempotency-key'] } : false,
-  graphiql: false,
-  healthCheckEndpoint: '/healthcheck',
-  readinessCheckEndpoint: '/ready',
-});
+const engine = await createEngine();
 
 const keys = createRemoteJWKSet(new URL(jwksUri), { cooldownDuration: 2000 });
-const identityUrl = process.env.IDENTITY_URL ?? new URL(jwksUri).origin;
-const narrowCache = new Map<string, { token: string; until: number }>();
-/** Swaps the person's token for one that only one team's subgraph accepts, kept for a minute. */
-async function narrowFor(authorization: string, subgraph: string): Promise<string | undefined> {
-  const id = `${createHash('sha256').update(authorization).digest('hex').slice(0, 24)}|${subgraph}`;
-  const hit = narrowCache.get(id);
-  if (hit && hit.until > Date.now()) return hit.token;
-  try {
-    const response = await fetch(`${identityUrl}/exchange`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-garage-exchange': process.env.EXCHANGE_SECRET ?? 'local-exchange-secret' },
-      body: JSON.stringify({ token: authorization.replace(/^Bearer /, ''), audience: `garage:${subgraph}` }),
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!response.ok) return undefined;
-    const { token } = (await response.json()) as { token: string };
-    narrowCache.set(id, { token, until: Date.now() + 60_000 });
-    if (narrowCache.size > 5000) narrowCache.clear();
-    return token;
-  } catch {
-    return undefined;
-  }
-}
 const good = new Map<string, { sub: string; until: number }>();
 /** Who a good token belongs to, or nothing for one that is wrong or has run out. Good ones are remembered for 30 seconds. */
 async function whoIs(header: string): Promise<string | undefined> {
@@ -151,11 +69,12 @@ const refuse = (res: import('node:http').ServerResponse, status: number, message
 };
 
 createServer(async (req, res) => {
+  engine.decorate?.(req, res);
   if (req.url === '/health') {
     res.setHeader('content-type', 'application/json');
-    return void res.end(JSON.stringify({ ok: true, service: 'gateway', graph: Boolean(current) }));
+    return void res.end(JSON.stringify({ ok: true, service: 'gateway', engine: engineName, graph: engine.hasGraph() }));
   }
-  if (req.method === 'OPTIONS' || req.url === '/ready' || req.url === '/healthcheck') return void gateway(req, res);
+  if (req.method === 'OPTIONS' || req.url === '/ready' || req.url === '/healthcheck') return void engine.handle(req, res);
   // One span for this call. Its header replaces the caller's, so Hive passes the gateway's own span on to the subgraphs.
   const traced = startServerSpan(`${req.method} ${req.url}`, typeof req.headers.traceparent === 'string' ? req.headers.traceparent : undefined, { 'http.method': req.method ?? '' });
   req.headers['traceparent'] = traced.traceparent;
@@ -171,7 +90,7 @@ createServer(async (req, res) => {
   const address = addressOf(req);
   if (!req.headers.authorization) {
     if (!perAddress.allow(undefined, address)) return void refuse(res, 429, 'Too many requests. Try again in a moment.', 'RATE_LIMITED', { 'retry-after': '30' });
-    return void gateway(req, res);
+    return void engine.handle(req, res);
   }
   const sub = await whoIs(req.headers.authorization);
   if (!sub) {
@@ -181,5 +100,5 @@ createServer(async (req, res) => {
   }
   // A good token is limited by the person it names. Anyone can send any header; only a signed token says who.
   if (!perPerson.allow(`sub:${sub}`, undefined)) return void refuse(res, 429, 'Too many requests. Try again in a moment.', 'RATE_LIMITED', { 'retry-after': '30' });
-  return void gateway(req, res);
-}).listen(port, '0.0.0.0', () => say('listening', { port }));
+  return void engine.handle(req, res);
+}).listen(port, '0.0.0.0', () => say('listening', { port, engine: engineName }));
