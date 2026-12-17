@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { whoami } from '../src/server';
+import { NavLinks } from '../src/NavLinks';
 import './globals.css';
 
 export const metadata: Metadata = { title: { default: 'Garage studio', template: '%s · Garage studio' } };
@@ -8,7 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const who = await whoami();
-  const links = [['/', 'Screens'], ['/new', 'New screen'], ['/profiles', 'Profiles'], ['/graph', 'Graph'], ['/components', 'Components']] as const;
+  // Flags is another service's page, so it is a full address and is never the open one here.
+  const links = [['/', 'Screens'], ['/new', 'New screen'], ['/profiles', 'Profiles'], ['/graph', 'Graph'], ['/components', 'Components'], ['http://127.0.0.1:5420', 'Flags']].map(([href, label]) => ({ href: href!, label: label! }));
   return (
     <html lang="en">
       <body className="font-sans">
@@ -24,10 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
           {who ? (
             <nav aria-label="Studio" className="mx-auto max-w-6xl overflow-x-auto px-md">
-              <ul className="flex gap-md whitespace-nowrap">
-                {links.map(([href, label]) => <li key={href}><Link href={href} className="inline-flex min-h-11 items-center border-b-2 border-transparent px-1 hover:border-on-accent">{label}</Link></li>)}
-                <li><a href="http://127.0.0.1:5420" className="inline-flex min-h-11 items-center border-b-2 border-transparent px-1 hover:border-on-accent">Flags</a></li>
-              </ul>
+              <NavLinks items={links} />
             </nav>
           ) : null}
         </header>

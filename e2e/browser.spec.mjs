@@ -36,6 +36,24 @@ test.describe('the website', () => {
     await noViolations(page);
   });
 
+  test('the menu marks the open page, and a manager with no vehicle is not told to ask a manager', async ({ page }) => {
+    await signIn(page, WEB, 'Dana');
+    const open = page.locator('nav [aria-current]');
+    await page.goto(`${WEB}/vehicles/mine`);
+    await expect(open).toHaveText(['My vehicle']);
+    await expect(page.getByText('No vehicle assigned to you')).toBeVisible();
+    await expect(page.getByText('Ask your manager')).toHaveCount(0);
+    await noViolations(page);
+    await page.getByRole('link', { name: 'Drivers' }).click();
+    await expect(open).toHaveText(['Drivers']);
+    // A page that is not in the menu marks its section.
+    await page.goto(`${WEB}/vehicles/detail?id=v1`);
+    await expect(open).toHaveText(['Vehicles']);
+    await signIn(page, STUDIO, 'Vera');
+    await page.goto(`${STUDIO}/screens/vehicles.help`);
+    await expect(open).toHaveText(['Screens']);
+  });
+
   test('a form shows its problems under the fields, then moves on once it works', async ({ page }) => {
     await signIn(page, WEB, 'Priya');
     await page.goto(`${WEB}/vehicles/add`);

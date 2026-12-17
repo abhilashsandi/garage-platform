@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { fetchNav, GatewayError, COOKIE, pathOfScreen } from '../src/gateway';
+import { NavLinks } from '../src/NavLinks';
 import './globals.css';
 
 export const metadata: Metadata = { title: { default: 'Garage', template: '%s · Garage' } };
@@ -33,11 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
           {nav ? (
             <nav aria-label="Pages" className="mx-auto max-w-5xl overflow-x-auto px-md">
-              <ul className="flex gap-md whitespace-nowrap">
-                {nav.navigation.items.map((item) => (
-                  <li key={item.screen}><Link href={pathOfScreen(item.screen)} className="inline-flex min-h-11 items-center border-b-2 border-transparent px-1 hover:border-on-accent">{item.label}</Link></li>
-                ))}
-              </ul>
+              <NavLinks items={nav.navigation.items.map((item) => ({ href: pathOfScreen(item.screen), label: item.label }))} />
             </nav>
           ) : null}
         </header>
