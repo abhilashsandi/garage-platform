@@ -10,6 +10,7 @@ Start with **getting started**, then **create a new layout**.
 | [Architecture diagram (interactive)](architecture-diagram.html) | Open in a browser: pan, zoom, search, follow "when a page opens" and "when a team publishes" as guided views. Made from `architecture-diagram.json` with the archify skill; edit the JSON and deliver again to change it |
 | [Architecture map](architecture-map.html) | Open in a browser: the three repos, every container and how a page and a publish travel through them |
 | [How it works (illustrated)](how-it-works.html) | Open in a browser: animated request walk-through, versions, people |
+| [Deep dive: publish and page load](deep-dive.html) | Open in a browser: how a schema reaches the gateway, and one page built from two teams, with diagrams |
 | [Architecture](architecture.md) | How the parts fit; who owns what |
 | [The Docker containers](containers.md) | What each container does, ports, networks, start order |
 | [GraphQL gateway and subgraphs, with examples](graphql-gateway-and-subgraphs.md) | How teams' graphs join into one; entities, `@key`, `@requires`; composition checks |
