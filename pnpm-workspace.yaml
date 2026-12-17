@@ -17,7 +17,7 @@ catalog:
   '@as-integrations/express5': ^2.0.0
   graphql: ^17.0.0
   '@graphql-hive/gateway': 3.1.1
-  '@theguild/federation-composition': 0.29.3
+  '@apollo/composition': 2.14.5
   jose: ^6.1.0
   ajv: ^8.17.1
   '@opentelemetry/api': ^1.9.0
@@ -59,7 +59,6 @@ allowBuilds:
   unrs-resolver: false
   protobufjs: false
 minimumReleaseAgeExclude:
-  - '@theguild/federation-composition@0.29.3'
   - '@graphql-hive/gateway-runtime@3.1.1'
   - '@graphql-hive/gateway@3.1.1'
   - '@graphql-hive/plugin-opentelemetry@2.0.4'

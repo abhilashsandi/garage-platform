@@ -1,6 +1,11 @@
+import { composeServices } from '@apollo/composition';
+import { createRequire } from 'node:module';
 import { buildSchema, parse, type GraphQLSchema } from 'graphql';
-import { composeServices } from '@theguild/federation-composition';
 import type { Registry } from '@garage/registry';
+
+// graphql 17 ships two copies, one for `import` and one for `require`. The composition library uses the
+// `require` one, so what it builds is printed with that copy; ours would refuse it as "from another realm".
+const { printSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 
 export interface GraphDoc {
   sdl: string;
@@ -19,10 +24,10 @@ export interface Composed {
 export function compose(graphs: { name: string; doc: GraphDoc }[]): Composed {
   try {
     const result = composeServices(graphs.map(({ name, doc }) => ({ name, url: doc.url, typeDefs: parse(doc.sdl) })));
-    if (!result.supergraphSdl || !result.publicSdl) {
-      return { ok: false, errors: (result.errors ?? []).map((e: { message: string }) => e.message) };
-    }
-    return { ok: true, errors: [], supergraph: result.supergraphSdl, publicSdl: result.publicSdl, schema: buildSchema(result.publicSdl) };
+    if (result.errors || !result.supergraphSdl) return { ok: false, errors: (result.errors ?? []).map((e) => e.message) };
+    // The schema apps and screens see: the joined graph without what only the gateway needs.
+    const publicSdl = printSchema(result.schema.toAPISchema().toGraphQLJSSchema());
+    return { ok: true, errors: [], supergraph: result.supergraphSdl, publicSdl, schema: buildSchema(publicSdl) };
   } catch (error) {
     return { ok: false, errors: [error instanceof Error ? error.message : String(error)] };
   }
