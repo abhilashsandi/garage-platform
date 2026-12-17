@@ -1,6 +1,11 @@
 # Spec: move the gateway from Hive to Apollo Router
 
-Status: **draft, nothing built yet.** The code will come on its own branch, `feat/apollo-router`. Hive stays the default until the checks in [section 8](#8-done-when) pass.
+Status: **built on the branch `feat/apollo-router` (phases 0 to 4). Not merged; the choice (phase 5) is open.** Hive is still the default. Results are in [section 6a](#6a-results).
+
+```bash
+npm run docker:up                        # Hive, as before
+npm run docker:up -- --gateway=apollo    # Apollo Router behind the same edge
+```
 
 ## 1. Goal
 
@@ -72,45 +77,12 @@ The edge also answers CORS for the phone app's browser version, for refused requ
 
 Image `ghcr.io/apollographql/router:v2.19.2`, pinned. Version 3 is in preview and not used.
 
-Draft `apps/router/router.yaml`, to be checked in phase 0:
+The settings are in [`apps/router/router.yaml`](../apps/router/router.yaml). The ones that matter:
 
-```yaml
-supergraph:
-  listen: 0.0.0.0:4000
-  path: /graphql
-  introspection: false
-homepage: { enabled: false }
-sandbox: { enabled: false }
-health_check: { enabled: true, listen: "0.0.0.0:8088", path: /health }
-
-headers:
-  all:
-    request:
-      - propagate: { named: idempotency-key }
-  subgraphs:
-    platform:
-      request:
-        - propagate: { named: authorization }
-        - propagate: { named: x-garage-inner }
-
-# Router hides subgraph errors unless told otherwise. The screen service needs the code.
-include_subgraph_errors:
-  all:
-    redact_message: false
-    allow_extensions_keys: [code]
-
-traffic_shaping:
-  router: { timeout: 8s }
-  all: { timeout: 7s, deduplicate_query: false }
-
-rhai: { scripts: /dist/rhai, main: main.rhai }
-
-telemetry:
-  exporters:
-    tracing:
-      propagation: { trace_context: true }
-      otlp: { enabled: true, protocol: http, endpoint: "http://jaeger:4318" }
-```
+- **Headers:** only those listed reach a subgraph. A rule for one subgraph is added to the rule for all.
+- **Errors:** subgraph errors are passed on (Router hides them by default); the edge removes the subgraph's name.
+- **Timeouts:** a team's subgraph 5 seconds, the platform subgraph 8, a whole request 9. The platform needs longer because a screen's own query comes back through the gateway inside that call.
+- **Traces:** to `ROUTER_TRACES_ENDPOINT`. Router refuses to start if the usual `OTEL_EXPORTER_OTLP_ENDPOINT` variable is set.
 
 A small script, `apps/router/rhai/main.rhai`, runs for every subgraph except `platform`:
 
@@ -225,6 +197,58 @@ CI runs the API tests on both gateways from phase 3 until the decision.
 
 **Docs to update if Apollo is chosen:** `AGENTS.md`, `architecture.md`, `architecture-map.html`, `architecture-diagram.json` and `.html`, `containers.md`, `deep-dive.html`, `graphql-gateway-and-subgraphs.md`, `how-it-works.html`, `technical-flows.md`, `tracing.md`, `docker-and-mac.md`.
 
+## 6a. Results
+
+### Phase 0: the five unknowns
+
+| Question | Answer |
+| --- | --- |
+| Does Router load our combined schema? | Yes, with no license |
+| What does an error carry when a team is down? | **Different from Hive.** Router names the object (`vehicle`), Hive the fields (`vehicle.recalls`). The edge rewrites them (`apps/gateway/src/errors.ts`) |
+| Does Router reload a replaced file on a Docker volume? | Yes, in about 2 seconds. A broken file is rejected and the old schema stays. Tried on Windows only |
+| Does each subgraph get only its own token? | Yes. Headers that are not listed are not passed on |
+| Is the trace joined up? | Yes, one trace id from the gateway to the subgraphs, with Router's spans in Jaeger |
+
+### What differs from the plan above
+
+- **Composition** needed one extra step: `graphql` 17 has separate copies for `import` and `require`, so the public schema is printed with the library's copy (`graph.ts`). The public schema is identical to the one the old library made.
+- **Timeouts** are 5, 8 and 9 seconds (the draft's 6 for every subgraph cut off a page whose own query was slow to fail).
+- **Two tests in section 4** are not written: 413 is tested, but not "a team added with no gateway change", and not a restart while the screen service is down.
+
+### Remaining differences between the two
+
+| Case | Hive | Apollo Router |
+| --- | --- | --- |
+| Message when a team is down | `Unexpected error.`, code `INTERNAL_SERVER_ERROR` | A plain sentence, code `UNAVAILABLE` |
+| A field published before its subgraph is deployed | The field is empty, with the subgraph's error | No data, with the subgraph's error and an `UNAVAILABLE` |
+| A path other than `/graphql` | Hive's own answer | 404 from the edge |
+
+### Phase 3: tests
+
+On both gateways: 30 API tests, 12 gateway tests (`e2e/gateway.test.mjs`) and 27 browser tests pass. Unit tests and the boundary checks pass.
+
+One gateway test (the screen service down) failed once on Router, straight after the API tests, and has passed in every run since. The cause was not found.
+
+### Phase 4: load
+
+One laptop (Intel i7-1165G7, 8 threads, Docker 28.4 with 7.6 GB, Windows), everything in containers on it. 1,000 requests of each kind, 10 at once, after 200 to warm up; two rounds each, alternated; outside services switched to recorded answers. Script: `scripts/compare-gateways.mjs`. Times are median / 95th percentile in milliseconds.
+
+| Request | Hive, round 1 | Apollo, round 1 | Hive, round 2 | Apollo, round 2 |
+| --- | --- | --- | --- | --- |
+| Two teams, gateway only | 78 / 156 | 57 / 89 | 60 / 95 | 54 / 95 |
+| Vehicles list page | 389 / 546 | 360 / 443 | 356 / 437 | 393 / 622 |
+| Vehicle page, two teams | 393 / 471 | 381 / 478 | 380 / 461 | 405 / 497 |
+| A form | 200 / 267 | 195 / 228 | 198 / 227 | 200 / 271 |
+
+No request failed on either.
+
+| | Hive | Apollo |
+| --- | --- | --- |
+| Memory after the load | 480 to 524 MB | 360 to 380 MB (edge about 228, Router 130 to 150) |
+| Start to first answer | 2.1 to 2.3 s | 1.1 to 1.2 s |
+
+**Reading it:** for pages and forms, the speed difference is smaller than the difference between one round and the next. Most of a page's time is outside the gateway. Apollo used less memory and started sooner. This says nothing about behaviour at production load.
+
 ## 7. Going back
 
 - **During the work:** leave out `--gateway=apollo`. No data changes, and the registry and databases are the same for both.
@@ -232,14 +256,16 @@ CI runs the API tests on both gateways from phase 3 until the decision.
 
 ## 8. Done when
 
-- [ ] The five questions of phase 0 are answered in this document
-- [ ] Every row of section 4 has a test, passing on both gateways
-- [ ] All API and browser tests pass with `--gateway=apollo`
-- [ ] Both team repos are unchanged
-- [ ] A new team repo from `npm run domain:new` works with no gateway change
-- [ ] It has run on Windows and on a Mac
-- [ ] Load results are recorded
-- [ ] Going back to Hive has been tried
+- [x] The five questions of phase 0 are answered in this document
+- [ ] Every row of section 4 has a test, passing on both gateways (two are missing, see 6a)
+- [x] All API and browser tests pass with `--gateway=apollo`
+- [x] Both team repos are unchanged
+- [ ] A new team repo from `npm run domain:new` works with no gateway change (the script uses the subgraph's name, but this was not tried)
+- [ ] It has run on Windows and on a Mac (Windows only so far)
+- [x] Load results are recorded
+- [x] Going back to Hive has been tried
+
+Also not tried: `docker:dev` with `--gateway=apollo` (the compose files were only validated), and the CI run, which starts once the branch is pushed.
 
 ## 9. Later, with a GraphOS plan
 

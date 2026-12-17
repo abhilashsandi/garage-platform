@@ -83,6 +83,8 @@ services:
       <<: *common
       PORT: "5400"
       EXCHANGE_SECRET: "${EXCHANGE_SECRET:-local-exchange-secret}"
+      # Requests a minute for one person. Raised only to measure the gateway under load.
+      RATE_LIMIT: "${RATE_LIMIT:-240}"
       SUPERGRAPH_URL: http://screens:5410/supergraph.graphql
       SUPERGRAPH_FILE: /data/supergraph.graphql
       CORS_ORIGINS: "http://127.0.0.1:5250,http://localhost:5250"
