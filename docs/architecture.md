@@ -8,7 +8,7 @@ flowchart LR
     web["Web, Next.js"]
     mobile["Phone, Expo"]
     studio["Studio"]
-    gateway["Hive Gateway"]
+    gateway["Gateway<br/>+ Apollo Router"]
     screens["Screen service<br/>Apollo on Express"]
     registry[("Registry, DynamoDB")]
     flags["Flag service"]
@@ -53,7 +53,7 @@ How it is enforced: separate repos; a team publishes only its own namespace (`ve
 ```mermaid
 sequenceDiagram
   participant App as Web or phone
-  participant GW as Hive Gateway
+  participant GW as Gateway + Router
   participant SS as Screen service
   participant V as Vehicles subgraph
   participant U as Upkeep subgraph

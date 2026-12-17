@@ -83,13 +83,40 @@ services:
       <<: *common
       PORT: "5400"
       EXCHANGE_SECRET: "${EXCHANGE_SECRET:-local-exchange-secret}"
+      # Requests a minute for one person. Raised only to measure the gateway under load.
+      RATE_LIMIT: "${RATE_LIMIT:-240}"
       SUPERGRAPH_URL: http://screens:5410/supergraph.graphql
       SUPERGRAPH_FILE: /data/supergraph.graphql
       CORS_ORIGINS: "http://127.0.0.1:5250,http://localhost:5250"
+      ROUTER_URL: http://router:4000/graphql
+      ROUTER_HEALTH_URL: http://router:8088/health
     volumes: [gateway-data:/data]
     ports: ["127.0.0.1:5400:5400"]
     depends_on: { screens: { condition: service_healthy } }
     healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5400/health", interval: 20s, start_interval: 2s, start_period: 20s, retries: 20 }
+
+  # Apollo Router: joins the subgraphs behind the gateway, which is the only one that calls it.
+  router:
+    restart: unless-stopped
+    # Licensed under the Elastic License v2. No Apollo account or plan is used.
+    image: ghcr.io/apollographql/router:v2.19.2
+    command: ["-c", "/dist/config/router.yaml", "-s", "/graph/supergraph.graphql", "--hot-reload"]
+    environment:
+      APOLLO_TELEMETRY_DISABLED: "true"
+      # Where spans go. The router refuses to start if the usual OTEL_… variable is set.
+      ROUTER_TRACES_ENDPOINT: http://jaeger:4318
+    volumes:
+      # The combined schema, written by the gateway.
+      - gateway-data:/graph:ro
+      - ./apps/router/router.yaml:/dist/config/router.yaml:ro
+      - ./apps/router/rhai:/dist/rhai:ro
+    depends_on: { gateway: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8088 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 20s
+      start_interval: 2s
+      start_period: 20s
+      retries: 20
 
   web:
     restart: unless-stopped
@@ -99,7 +126,7 @@ services:
     command: node /repo/node_modules/next/dist/bin/next start -p 5200
     environment: { GARAGE_DEBUG: "${GARAGE_DEBUG:-}", GARAGE_DEBUG_MAX: "${GARAGE_DEBUG_MAX:-6000}", GATEWAY_URL: "http://gateway:5400/graphql", IDENTITY_URL: "http://identity:5430" }
     ports: ["127.0.0.1:5200:5200"]
-    depends_on: { gateway: { condition: service_healthy } }
+    depends_on: { router: { condition: service_healthy } }
     healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5200/sign-in", interval: 20s, start_interval: 2s, start_period: 20s, retries: 20 }
 
   studio:
@@ -121,6 +148,7 @@ services:
     image: garage-mobile-web
     environment: { PORT: "5250" }
     ports: ["127.0.0.1:5250:5250"]
+    depends_on: { router: { condition: service_healthy } }
     healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:5250/health", interval: 20s, start_interval: 2s, start_period: 10s }
 
   seed:

@@ -23,7 +23,8 @@ Node 24 to 26. pnpm comes through npx; install nothing globally.
 apps/web/            Next.js: sign-in, menu, draws screens (Tailwind)
 apps/mobile/         Expo: the same screens (React Native)
 apps/studio/         Next.js: edit, preview, compare, publish, roll back
-apps/gateway/        Hive Gateway: token check, limits, joining the subgraphs
+apps/gateway/        The gateway apps call: token check, limits, a token per team
+apps/router/         Apollo Router settings and its script: joins the subgraphs, behind the gateway
 apps/screen-service/ Apollo on Express: screen, navigation, runAction; the registry API; profiles
 apps/flags/          Flag service: OFREP for OpenFeature, and its own page
 apps/identity-stub/  Signs demo tokens for made-up people

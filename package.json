@@ -22,7 +22,7 @@
     "docker:down": "node scripts/docker.mjs down",
     "docker:reset": "node scripts/docker.mjs reset",
     "docker:logs": "node scripts/docker.mjs logs",
-    "e2e": "node --test e2e/api.test.mjs",
+    "e2e": "node --test e2e/api.test.mjs && node --test e2e/gateway.test.mjs",
     "e2e:browser": "npm --prefix e2e run browser"
   }
 }

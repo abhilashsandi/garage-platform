@@ -44,7 +44,7 @@ The web, studio and phone apps start no trace of their own yet. The gateway star
 | The standard | **OpenTelemetry** for traces, metrics and logs, and **W3C Trace Context** between every hop. Nothing in the code names a vendor, so the collector decides where data goes |
 | Collector | The **AWS Distro for OpenTelemetry (ADOT) collector**, as a sidecar in each ECS task (or one per cluster). It receives OTLP and sends traces to **AWS X-Ray** and metrics and logs to **CloudWatch** |
 | In the services | The OpenTelemetry SDK with auto-instrumentation for HTTP, Express and the AWS SDK (this adds DynamoDB spans). The hand-made spans here are what it would do, written plainly |
-| In the gateway | Hive Gateway's own OpenTelemetry support, for spans per subgraph request and per phase of the query |
+| In the gateway | Apollo Router's own OpenTelemetry export, for spans per subgraph request and per phase of the query |
 | Sampling | Parent-based: follow the caller's decision. About 10 percent of normal traffic in production. At the collector, a **tail sampler** that keeps every trace with an error or a slow call (over about 1 second) |
 | Metrics | Rate, errors and duration for each route at the gateway and each subgraph. Add the screen id as a label (`vehicles.detail`), never a person or a business: those labels grow without limit |
 | Logs | JSON, one line a call, with `traceId`, `requestId`, the service and the status. The business is a field, a person's name is not |

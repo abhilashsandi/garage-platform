@@ -98,7 +98,7 @@ a:focus-visible { outline: 2px solid var(--plat); outline-offset: 2px; }
 
   <figure>
     <div class="scroll">
-    <svg viewBox="0 0 1200 830" role="img" aria-label="The web, studio and phone apps call the Hive Gateway. The gateway calls the screen service and, with a token made for each, the vehicles and upkeep subgraphs. Each subgraph calls its own service and database. The screen service reads the registry and the flags and runs each screen's own query back through the gateway. Team repositories publish screens, schemas and modules into the screen service.">
+    <svg viewBox="0 0 1200 830" role="img" aria-label="The web, studio and phone apps call the gateway, which has Apollo Router behind it. The gateway calls the screen service and, with a token made for each, the vehicles and upkeep subgraphs. Each subgraph calls its own service and database. The screen service reads the registry and the flags and runs each screen's own query back through the gateway. Team repositories publish screens, schemas and modules into the screen service.">
       <defs>
         <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="arrow"/></marker>
         <marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="arrow pub"/></marker>
@@ -127,7 +127,7 @@ a:focus-visible { outline: 2px solid var(--plat); outline-offset: 2px; }
 
       <!-- gateway and screen service -->
       <rect class="box plat gate" x="40" y="170" width="480" height="64" rx="10"/>
-      <text class="t" x="54" y="196">Hive Gateway  :5400</text><text class="s" x="54" y="216">checks the token, limits, joins the subgraphs</text>
+      <text class="t" x="54" y="196">Gateway + Router  :5400</text><text class="s" x="54" y="216">checks the token, limits, joins the subgraphs</text>
       <rect class="box plat" x="660" y="170" width="240" height="64" rx="10"/>
       <text class="t" x="672" y="196">Screen service  :5410</text><text class="s" x="672" y="216">platform subgraph + registry API</text>
 

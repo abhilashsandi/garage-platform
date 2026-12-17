@@ -3,7 +3,7 @@
   "scripts": { "build": "tsc -p tsconfig.json", "start": "node dist/server.js", "dev": "tsx watch src/server.ts", "test": "vitest run --passWithNoTests" },
   "dependencies": {
     "@garage/screen-schema": "workspace:*", "@garage/registry": "workspace:*", "@garage/subgraph-kit": "workspace:*",
-    "@theguild/federation-composition": "catalog:", "@openfeature/server-sdk": "catalog:", "@openfeature/ofrep-provider": "catalog:",
+    "@apollo/composition": "catalog:", "@openfeature/server-sdk": "catalog:", "@openfeature/ofrep-provider": "catalog:",
     "express": "catalog:", "graphql": "catalog:", "pino": "catalog:", "jose": "catalog:"
   },
   "devDependencies": { "typescript": "catalog:", "tsx": "catalog:", "vitest": "catalog:", "@types/node": "catalog:", "@types/express": "catalog:" }

@@ -10,8 +10,6 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@graphql-hive/gateway": "catalog:",
-    "@graphql-mesh/plugin-jwt-auth": "*",
     "graphql": "catalog:",
     "jose": "catalog:",
     "@garage/subgraph-kit": "workspace:*"

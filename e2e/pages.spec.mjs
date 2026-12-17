@@ -137,7 +137,7 @@ test.describe('the flag page and the phone app', () => {
 });
 
 test.describe('the illustrated docs', () => {
-  for (const name of ['how-it-works.html', 'architecture-map.html', 'architecture-diagram.html', 'deep-dive.html']) {
+  for (const name of ['how-it-works.html', 'architecture-map.html', 'architecture-diagram.html', 'deep-dive.html', 'request-trace.html']) {
     for (const [label, size] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 800 }]]) {
       test(`${name} on a ${label}`, async ({ page }) => {
         const file = join(DOCS, name);

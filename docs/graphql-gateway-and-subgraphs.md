@@ -8,7 +8,7 @@ Each team owns a **subgraph**: a small GraphQL server for its own types, backed 
 
 ```mermaid
 flowchart LR
-  app["Website, phone, studio"] -->|"one question, one token"| gw["Gateway (Hive Gateway)"]
+  app["Website, phone, studio"] -->|"one question, one token"| gw["Gateway (Apollo Router inside)"]
   gw -->|"screen, navigation, runAction"| plat["platform subgraph<br/>(the screen service)"]
   gw -->|"vehicle, vehicles, drivers"| veh["vehicles subgraph"]
   gw -->|"recalls, serviceRequests on Vehicle"| upk["upkeep subgraph"]
@@ -138,7 +138,7 @@ There is a second check. The screens in the registry hold GraphQL queries. A sch
 
 So a team can **add** fields freely, but cannot remove or rename one that a published screen still uses.
 
-The gateway polls the screen service for the composed schema and reloads it when it changes. It keeps the last good copy on disk (`gateway-data` volume) so a restart works even if the screen service is away.
+The gateway polls the screen service for the composed schema and writes it to a file, which Apollo Router watches and reloads. That file is the last good copy on disk (`gateway-data` volume) so a restart works even if the screen service is away.
 
 ## 4. One question, answered by three subgraphs
 
@@ -264,6 +264,6 @@ POST http://127.0.0.1:5430/token     { "person": "dana" }      â†’ { "token": "â
 POST http://127.0.0.1:5400/graphql   Authorization: Bearer <token>
 ```
 
-The gateway in `apps/gateway/src/server.ts` is a thin wrapper around Hive Gateway: it checks the token first (so a bad token is `401`, not `400`), adds the per-person limit and the depth, field and alias limits, and keeps the last good schema.
+The gateway is two containers. `apps/gateway` is our own code: it checks the token first (so a bad token is `401`), adds the per-person limit and the depth, field and alias limits, gets a token for each team, and keeps the last good schema. Behind it, Apollo Router (settings in `apps/router`) plans each query and calls the subgraphs.
 
 See also: [technical flows](technical-flows.md), [architecture](architecture.md), [add a module](add-a-module.md).

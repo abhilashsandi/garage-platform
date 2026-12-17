@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>One page, start to finish: vehicles.detail</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#e8e9f2);--mute:light-dark(#545b69,#a9aec0);--line:light-dark(#d5d9e2,#2c3045);--panel:light-dark(#f3f5f9,#161a2b);--acc:light-dark(#1d2bd8,#8d98ff);--accbg:light-dark(#e8eaff,#1c2150)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+main,header,nav{padding-inline:max(20px,calc((100% - 1100px)/2))}
+header{background:var(--panel);padding-block:40px 28px;border-bottom:1px solid var(--line)}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;line-height:1.15;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:clamp(24px,3.4vw,34px)}h3{font-size:20px;margin-top:1.6em}
+p,ul,ol{max-width:76ch}
+header p{font-size:19px;margin:0}
+nav{display:flex;flex-wrap:wrap;gap:6px 20px;padding-block:14px;border-bottom:1px solid var(--line);font-size:15px}
+a{color:var(--acc)}
+section{padding-block:40px;border-bottom:1px solid var(--line)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;background:var(--panel);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+pre:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+figure{margin:24px 0}figcaption{color:var(--mute);font-size:15px;max-width:76ch;margin-top:8px}
+.fig{overflow-x:auto}.fig svg{display:block;width:100%;height:auto;min-width:820px;color:var(--ink)}
+svg text{font:13px system-ui,"Segoe UI",sans-serif;fill:currentColor}
+svg .t{font-weight:600;font-size:14px}svg .s{font-size:12px;fill:var(--mute)}svg .l{font-size:12px}
+svg .m{font-family:ui-monospace,Consolas,monospace;font-size:12px}svg .pre{white-space:pre}
+svg .halo{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+svg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.2}
+svg .grp{fill:var(--panel);stroke:var(--line);stroke-width:1.2}
+svg .hot{fill:var(--accbg);stroke:var(--acc);stroke-width:1.6}
+svg .ln{fill:none;stroke:currentColor;stroke-width:1.3}svg .la{fill:none;stroke:var(--acc);stroke-width:1.8}
+svg .dash{stroke-dasharray:5 4}svg .life{stroke:var(--line);stroke-dasharray:4 4}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1px solid var(--line)}
+.key{border-left:4px solid var(--acc);padding-left:16px;font-size:17px}
+li{margin-bottom:6px}
+</style>
+<style>pre{max-height:28rem;overflow:auto}.trace{max-width:60rem;margin:0 auto;padding:1.5rem 1rem}</style></head>
+<body><main class="trace"><h1>One page, start to finish</h1>
+<p>Dana opens the page of vehicle <code>v1</code>. Every request and response below was recorded from the running stack on a laptop. The data is made up. Sign-in tokens are left out.</p>
+<pre tabindex="0"><code>browser → web → gateway → router → screen service
+                                       │ the screen’s own query
+                                       ▼
+                         gateway → router → vehicles subgraph → vehicles service
+                                          → upkeep subgraph   → upkeep service</code></pre>
+<ol><li><a href="#s1">The browser asks the website for the page</a></li><li><a href="#s2">The website asks for the screen, by name</a></li><li><a href="#s3">Router sends it to the screen service</a></li><li><a href="#s4">The screen service picks the screen</a></li><li><a href="#s5">The screen’s own query goes back to the gateway</a></li><li><a href="#s6">Router asks the vehicles team</a></li><li><a href="#s7">The vehicles subgraph calls its own service</a></li><li><a href="#s8">Router asks the upkeep team</a></li><li><a href="#s9">The upkeep subgraph calls its own service</a></li><li><a href="#s10">The joined data returns, and the screen is finished</a></li><li><a href="#s11">The website draws the page</a></li></ol><section id="s1"><h2>1. The browser asks the website for the page</h2><p><b>browser → web (port 5200)</b></p><p>Dana is signed in. The sign-in token is in a cookie the page’s own script cannot read.</p><h3>Request</h3><pre tabindex="0"><code>GET /vehicles/detail?id=v1
+Cookie: «signed token»</code></pre><p>The web server turns the address into a screen id: <code>/vehicles/detail?id=v1</code> becomes <code>vehicles.detail</code> with <code>id = v1</code>. The answer to this request is step 11.</p></section><section id="s2"><h2>2. The website asks for the screen, by name</h2><p><b>web → gateway (port 5400)</b></p><p>The website does not know which data the page needs. It names the screen and says what kind of app is asking.</p><h3>Request</h3><pre tabindex="0"><code>POST /graphql
+authorization: Bearer «Dana’s token»
+
+query Screen($id: ID!, $params: JSON, $ctx: ClientContext!) {
+  screen(id: $id, params: $params, ctx: $ctx) {
+    id
+    version
+    variant
+    title
+    params
+    layout
+    data
+    problems
+    {
+      path
+      reason
+    }
+    maxAgeSec
+    info
+  }
+}
+
+variables: {
+  &quot;id&quot;: &quot;vehicles.detail&quot;,
+  &quot;params&quot;: { &quot;id&quot;: &quot;v1&quot; },
+  &quot;ctx&quot;: {
+    &quot;app&quot;: &quot;garage-web&quot;,
+    &quot;platform&quot;: &quot;web&quot;,
+    &quot;rendererVersion&quot;: &quot;1.1.0&quot;,
+    &quot;locale&quot;: &quot;en-US&quot;,
+    &quot;timeZone&quot;: &quot;UTC&quot;
+  }
+}</code></pre><p>The gateway checks the token, the rate limit and the size of the query. Then it gets one short token for each team’s subgraph from the sign-in service, and passes the request to Apollo Router.</p><h3>What a team’s token contains (vehicles)</h3><pre tabindex="0"><code>{
+  &quot;sub&quot;: &quot;dana&quot;,
+  &quot;tenant&quot;: &quot;northside&quot;,
+  &quot;role&quot;: &quot;manager&quot;,
+  &quot;permissions&quot;: [&quot;vehicles:read&quot;, &quot;vehicles:write&quot;, &quot;…&quot;],
+  &quot;iss&quot;: &quot;garage-identity&quot;,
+  &quot;aud&quot;: &quot;garage:vehicles&quot;,
+  &quot;exp&quot;: &quot;2 minutes after it was made&quot;
+}</code></pre></section><section id="s3"><h2>3. Router sends it to the screen service</h2><p><b>router → screen service (subgraph “platform”)</b></p><p>The field <code>screen</code> belongs to the screen service, so the whole query goes there, with Dana’s own token.</p><h3>Request</h3><pre tabindex="0"><code>POST http://screens:5410/graphql
+authorization: Bearer «Dana’s token»
+
+query Screen__platform__0($id: ID!, $params: JSON, $ctx: ClientContext!) {
+  screen(ctx: $ctx, id: $id, params: $params) {
+    id
+    version
+    variant
+    title
+    params
+    layout
+    data
+    problems
+    {
+      path
+      reason
+    }
+    maxAgeSec
+    info
+  }
+}
+
+variables: {
+  &quot;ctx&quot;: {
+    &quot;app&quot;: &quot;garage-web&quot;,
+    &quot;locale&quot;: &quot;en-US&quot;,
+    &quot;platform&quot;: &quot;web&quot;,
+    &quot;rendererVersion&quot;: &quot;1.1.0&quot;,
+    &quot;timeZone&quot;: &quot;UTC&quot;
+  },
+  &quot;id&quot;: &quot;vehicles.detail&quot;,
+  &quot;params&quot;: { &quot;id&quot;: &quot;v1&quot; }
+}</code></pre></section><section id="s4"><h2>4. The screen service picks the screen</h2><p><b>inside the screen service</b></p><p>It reads the live version of <code>vehicles.detail</code> from the registry: <b>version 5</b>. Dana is a manager, so it takes the <b>manager</b> variant, whose query also asks for running cost and license number. The stored screen holds two things: a query and a layout. No request to the team subgraphs has happened yet.</p></section><section id="s5"><h2>5. The screen’s own query goes back to the gateway</h2><p><b>screen service → gateway</b></p><p>This is the query stored with the screen. It uses the same gateway and the same checks as any other caller. A header marks it, so that it cannot load another screen.</p><h3>Request</h3><pre tabindex="0"><code>POST /graphql
+authorization: Bearer «Dana’s token»
+x-garage-inner: screen-service
+
+query($id: ID!) {
+  vehicle(id: $id) {
+    id
+    version
+    name
+    vin
+    make
+    model
+    year
+    status
+    odometer
+    costPerMile
+    specs
+    {
+      bodyClass
+      fuel
+      cylinders
+      drive
+      recorded
+    }
+    driver
+    {
+      id
+      name
+      licenseNumber
+    }
+    recalls(first: 5) {
+      id
+      title
+      component
+      reportedOn
+    }
+    serviceRequests(first: 5) {
+      id
+      title
+      status
+      requestedOn
+    }
+  }
+}
+
+variables: { &quot;id&quot;: &quot;v1&quot; }</code></pre></section><section id="s6"><h2>6. Router asks the vehicles team</h2><p><b>router → vehicles subgraph</b></p><p>Router plans the query: <code>vehicle</code> and its driver belong to vehicles; recalls and service requests belong to upkeep. Vehicles goes first, because upkeep needs to know which vehicle. Router also adds <code>__typename</code> and the fields upkeep needs.</p><h3>Request</h3><pre tabindex="0"><code>POST http://vehicles-graph:5500/graphql
+authorization: Bearer «token for vehicles only»
+
+query($id: ID!) {
+  vehicle(id: $id) {
+    __typename
+    id
+    version
+    name
+    vin
+    make
+    model
+    year
+    status
+    odometer
+    costPerMile
+    specs
+    {
+      bodyClass
+      fuel
+      cylinders
+      drive
+      recorded
+    }
+    driver
+    {
+      id
+      name
+      licenseNumber
+    }
+  }
+}
+
+variables: { &quot;id&quot;: &quot;v1&quot; }</code></pre><h3>Response</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;data&quot;: {
+    &quot;vehicle&quot;: {
+      &quot;__typename&quot;: &quot;Vehicle&quot;,
+      &quot;id&quot;: &quot;v1&quot;,
+      &quot;version&quot;: 1,
+      &quot;name&quot;: &quot;2013 Ford F-150&quot;,
+      &quot;vin&quot;: &quot;1FTFW1ET5DFC10312&quot;,
+      &quot;make&quot;: &quot;Ford&quot;,
+      &quot;model&quot;: &quot;F-150&quot;,
+      &quot;year&quot;: 2013,
+      &quot;status&quot;: &quot;active&quot;,
+      &quot;odometer&quot;: 98210,
+      &quot;costPerMile&quot;: 0.62,
+      &quot;specs&quot;: {
+        &quot;bodyClass&quot;: &quot;Pickup&quot;,
+        &quot;fuel&quot;: &quot;Gasoline&quot;,
+        &quot;cylinders&quot;: &quot;6&quot;,
+        &quot;drive&quot;: &quot;4WD/4-Wheel Drive/4x4&quot;,
+        &quot;recorded&quot;: false
+      },
+      &quot;driver&quot;: { &quot;id&quot;: &quot;d1&quot;, &quot;name&quot;: &quot;Lee Carter&quot;, &quot;licenseNumber&quot;: &quot;TX-48210937&quot; }
+    }
+  }
+}</code></pre></section><section id="s7"><h2>7. The vehicles subgraph calls its own service</h2><p><b>vehicles subgraph → vehicles service</b></p><p>A subgraph holds no data. It calls its team’s service, which has the database and the business rules.</p><h3>GET /vehicles/v1</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;vehicle&quot;: {
+    &quot;costPerMile&quot;: 0.62,
+    &quot;odometer&quot;: 98210,
+    &quot;year&quot;: 2013,
+    &quot;version&quot;: 1,
+    &quot;driverId&quot;: &quot;d1&quot;,
+    &quot;name&quot;: &quot;2013 Ford F-150&quot;,
+    &quot;vin&quot;: &quot;1FTFW1ET5DFC10312&quot;,
+    &quot;model&quot;: &quot;F-150&quot;,
+    &quot;id&quot;: &quot;v1&quot;,
+    &quot;make&quot;: &quot;Ford&quot;,
+    &quot;tenant&quot;: &quot;northside&quot;,
+    &quot;status&quot;: &quot;active&quot;
+  }
+}</code></pre><h3>GET /vin/1FTFW1ET5DFC10312</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;decoded&quot;: {
+    &quot;make&quot;: &quot;Ford&quot;,
+    &quot;model&quot;: &quot;F-150&quot;,
+    &quot;year&quot;: 2013,
+    &quot;bodyClass&quot;: &quot;Pickup&quot;,
+    &quot;fuel&quot;: &quot;Gasoline&quot;,
+    &quot;cylinders&quot;: &quot;6&quot;,
+    &quot;doors&quot;: null,
+    &quot;drive&quot;: &quot;4WD/4-Wheel Drive/4x4&quot;
+  },
+  &quot;recorded&quot;: false
+}</code></pre><h3>GET /drivers/d1</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;driver&quot;: {
+    &quot;sub&quot;: &quot;lee&quot;,
+    &quot;name&quot;: &quot;Lee Carter&quot;,
+    &quot;licenseNumber&quot;: &quot;TX-48210937&quot;,
+    &quot;id&quot;: &quot;d1&quot;,
+    &quot;vehicleId&quot;: &quot;v1&quot;,
+    &quot;tenant&quot;: &quot;northside&quot;
+  }
+}</code></pre></section><section id="s8"><h2>8. Router asks the upkeep team</h2><p><b>router → upkeep subgraph</b></p><p>Router does not ask upkeep for “a vehicle”. It hands over a reference to the vehicle it already has (<code>representations</code>), and asks upkeep to add its fields to it. This is how two teams share one type.</p><h3>Request</h3><pre tabindex="0"><code>POST http://upkeep-graph:5600/graphql
+authorization: Bearer «token for upkeep only»
+
+query($representations: [_Any!]!) {
+  _entities(representations: $representations) {
+    ... on Vehicle {
+      recalls(first: 5) {
+        id
+        title
+        component
+        reportedOn
+      }
+      serviceRequests(first: 5) {
+        id
+        title
+        status
+        requestedOn
+      }
+    }
+  }
+}
+
+variables: {
+  &quot;representations&quot;: [{ &quot;__typename&quot;: &quot;Vehicle&quot;, &quot;id&quot;: &quot;v1&quot;, &quot;make&quot;: &quot;Ford&quot;, &quot;model&quot;: &quot;F-150&quot;, &quot;year&quot;: 2013 }]
+}</code></pre><h3>Response</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;data&quot;: {
+    &quot;_entities&quot;: [
+      {
+        &quot;recalls&quot;: [
+          {
+            &quot;id&quot;: &quot;19V075000&quot;,
+            &quot;title&quot;: &quot;Power train › automatic transmission › control module (tcm/pcm/tecm)&quot;,
+            &quot;component&quot;: &quot;POWER TRAIN:AUTOMATIC TRANSMISSION:CONTROL MODULE (TCM/PCM/TECM)&quot;,
+            &quot;reportedOn&quot;: &quot;2019-02-11&quot;
+          },
+          {
+            &quot;id&quot;: &quot;19V433000&quot;,
+            &quot;title&quot;: &quot;Power train › automatic transmission&quot;,
+            &quot;component&quot;: &quot;POWER TRAIN:AUTOMATIC TRANSMISSION&quot;,
+            &quot;reportedOn&quot;: &quot;2019-06-10&quot;
+          },
+          {
+            &quot;id&quot;: &quot;16V345000&quot;,
+            &quot;title&quot;: &quot;Service brakes, hydraulic › fluid&quot;,
+            &quot;component&quot;: &quot;SERVICE BRAKES, HYDRAULIC:FLUID&quot;,
+            &quot;reportedOn&quot;: &quot;2016-05-24&quot;
+          }
+        ],
+        &quot;serviceRequests&quot;: [{ &quot;id&quot;: &quot;r1&quot;, &quot;title&quot;: &quot;Oil change&quot;, &quot;status&quot;: &quot;done&quot;, &quot;requestedOn&quot;: &quot;2026-11-03&quot; }]
+      }
+    ]
+  }
+}</code></pre></section><section id="s9"><h2>9. The upkeep subgraph calls its own service</h2><p><b>upkeep subgraph → upkeep service</b></p><p>Two calls: recalls by make, model and year, and service requests for this vehicle.</p><h3>GET /recalls?make=Ford&amp;model=F-150&amp;year=2013&amp;first=5</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;rows&quot;: [
+    {
+      &quot;id&quot;: &quot;19V075000&quot;,
+      &quot;component&quot;: &quot;POWER TRAIN:AUTOMATIC TRANSMISSION:CONTROL MODULE (TCM/PCM/TECM)&quot;,
+      &quot;title&quot;: &quot;Power train › automatic transmission › control module (tcm/pcm/tecm)&quot;,
+      &quot;reportedOn&quot;: &quot;2019-02-11&quot;,
+      &quot;summary&quot;: &quot;Ford Motor Company (Ford) is recalling certain 2011-2013 F-150 vehicles equipped with a 6-speed automatic transmission.  The transmission may unexpectedly downshift into first gear, regardless of vehicle speed.&quot;
+    },
+    {
+      &quot;id&quot;: &quot;19V433000&quot;,
+      &quot;component&quot;: &quot;POWER TRAIN:AUTOMATIC TRANSMISSION&quot;,
+      &quot;title&quot;: &quot;Power train › automatic transmission&quot;,
+      &quot;reportedOn&quot;: &quot;2019-06-10&quot;,
+      &quot;summary&quot;: &quot;Ford Motor Company (Ford) is recalling certain 2013 F-150 vehicles equipped with 5.0L or 6.2L gasoline engines, that previously had the powertrain control module (PCM) software reprogrammed under recall 19V-075.  The software used to reprogram the PCM did not have the necessary updates to prevent th&quot;
+    },
+    {
+      &quot;id&quot;: &quot;16V345000&quot;,
+      &quot;component&quot;: &quot;SERVICE BRAKES, HYDRAULIC:FLUID&quot;,
+      &quot;title&quot;: &quot;Service brakes, hydraulic › fluid&quot;,
+      &quot;reportedOn&quot;: &quot;2016-05-24&quot;,
+      &quot;summary&quot;: &quot;Ford Motor Company (Ford) is recalling certain model year 2013-2014 F-150 vehicles manufactured August 1, 2013, to August 31, 2014 equipped with 3.5L engines.  The master cylinder rear cup seal may roll, resulting in brake fluid leakage from the primary reservoir into the brake booster.&quot;
+    }
+  ],
+  &quot;recorded&quot;: false
+}</code></pre><h3>GET /requests?vehicleId=v1&amp;first=5</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;rows&quot;: [
+    {
+      &quot;requestedBy&quot;: &quot;lee&quot;,
+      &quot;estimatedDays&quot;: 1,
+      &quot;notes&quot;: &quot;&quot;,
+      &quot;requestedOn&quot;: &quot;2026-11-03&quot;,
+      &quot;id&quot;: &quot;r1&quot;,
+      &quot;vehicleId&quot;: &quot;v1&quot;,
+      &quot;title&quot;: &quot;Oil change&quot;,
+      &quot;tenant&quot;: &quot;northside&quot;,
+      &quot;status&quot;: &quot;done&quot;
+    }
+  ],
+  &quot;next&quot;: null
+}</code></pre></section><section id="s10"><h2>10. The joined data returns, and the screen is finished</h2><p><b>router → screen service → router → web</b></p><p>Router puts both answers together into one object and returns it to the screen service.</p><h3>Response to step 5</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;data&quot;: {
+    &quot;vehicle&quot;: {
+      &quot;id&quot;: &quot;v1&quot;,
+      &quot;version&quot;: 1,
+      &quot;name&quot;: &quot;2013 Ford F-150&quot;,
+      &quot;vin&quot;: &quot;1FTFW1ET5DFC10312&quot;,
+      &quot;make&quot;: &quot;Ford&quot;,
+      &quot;model&quot;: &quot;F-150&quot;,
+      &quot;year&quot;: 2013,
+      &quot;status&quot;: &quot;active&quot;,
+      &quot;odometer&quot;: 98210,
+      &quot;costPerMile&quot;: 0.62,
+      &quot;specs&quot;: {
+        &quot;bodyClass&quot;: &quot;Pickup&quot;,
+        &quot;fuel&quot;: &quot;Gasoline&quot;,
+        &quot;cylinders&quot;: &quot;6&quot;,
+        &quot;drive&quot;: &quot;4WD/4-Wheel Drive/4x4&quot;,
+        &quot;recorded&quot;: false
+      },
+      &quot;driver&quot;: { &quot;id&quot;: &quot;d1&quot;, &quot;name&quot;: &quot;Lee Carter&quot;, &quot;licenseNumber&quot;: &quot;TX-48210937&quot; },
+      &quot;recalls&quot;: [
+        {
+          &quot;id&quot;: &quot;19V075000&quot;,
+          &quot;title&quot;: &quot;Power train › automatic transmission › control module (tcm/pcm/tecm)&quot;,
+          &quot;component&quot;: &quot;POWER TRAIN:AUTOMATIC TRANSMISSION:CONTROL MODULE (TCM/PCM/TECM)&quot;,
+          &quot;reportedOn&quot;: &quot;2019-02-11&quot;
+        },
+        {
+          &quot;id&quot;: &quot;19V433000&quot;,
+          &quot;title&quot;: &quot;Power train › automatic transmission&quot;,
+          &quot;component&quot;: &quot;POWER TRAIN:AUTOMATIC TRANSMISSION&quot;,
+          &quot;reportedOn&quot;: &quot;2019-06-10&quot;
+        },
+        {
+          &quot;id&quot;: &quot;16V345000&quot;,
+          &quot;title&quot;: &quot;Service brakes, hydraulic › fluid&quot;,
+          &quot;component&quot;: &quot;SERVICE BRAKES, HYDRAULIC:FLUID&quot;,
+          &quot;reportedOn&quot;: &quot;2016-05-24&quot;
+        }
+      ],
+      &quot;serviceRequests&quot;: [{ &quot;id&quot;: &quot;r1&quot;, &quot;title&quot;: &quot;Oil change&quot;, &quot;status&quot;: &quot;done&quot;, &quot;requestedOn&quot;: &quot;2026-11-03&quot; }]
+    }
+  }
+}</code></pre><p>The screen service removes what the person may not see, and sends the layout and the data together. This is the answer to step 2.</p><h3>Response to step 2</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;data&quot;: {
+    &quot;screen&quot;: {
+      &quot;id&quot;: &quot;vehicles.detail&quot;,
+      &quot;version&quot;: 5,
+      &quot;variant&quot;: &quot;manager&quot;,
+      &quot;title&quot;: &quot;Vehicle&quot;,
+      &quot;params&quot;: { &quot;id&quot;: &quot;v1&quot; },
+      &quot;layout&quot;: {
+        &quot;root&quot;: &quot;page&quot;,
+        &quot;elements&quot;: {
+          &quot;recalls&quot;: {
+            &quot;type&quot;: &quot;DataList&quot;,
+            &quot;props&quot;: {
+              &quot;secondary&quot;: { &quot;field&quot;: &quot;reportedOn&quot;, &quot;format&quot;: &quot;date&quot; },
+              &quot;title&quot;: &quot;Safety recalls&quot;,
+              &quot;rows&quot;: { &quot;$state&quot;: &quot;/vehicle/recalls&quot; },
+              &quot;primary&quot;: &quot;title&quot;,
+              &quot;empty&quot;: &quot;No recalls for this vehicle.&quot;
+            }
+          },
+          &quot;odometer&quot;: {
+            &quot;type&quot;: &quot;Stat&quot;,
+            &quot;props&quot;: {
+              &quot;format&quot;: &quot;distance&quot;,
+              &quot;value&quot;: { &quot;$state&quot;: &quot;/vehicle/odometer&quot; },
+              &quot;label&quot;: &quot;Odometer&quot;
+            }
+          },
+          &quot;fuel&quot;: {
+            &quot;type&quot;: &quot;Stat&quot;,
+            &quot;props&quot;: {
+              &quot;value&quot;: { &quot;$state&quot;: &quot;/vehicle/specs/fuel&quot; },
+              &quot;label&quot;: &quot;Fuel&quot;,
+              &quot;detail&quot;: { &quot;$state&quot;: &quot;/vehicle/specs/bodyClass&quot; }
+            }
+          },
+          &quot;release&quot;: {
+            &quot;visible&quot;: { &quot;$state&quot;: &quot;/vehicle/driver&quot;, &quot;empty&quot;: false },
+            &quot;type&quot;: &quot;Form&quot;,
+            &quot;props&quot;: { &quot;submitLabel&quot;: &quot;Take the driver out&quot; },
+            &quot;on&quot;: { &quot;submit&quot;: { &quot;params&quot;: { &quot;name&quot;: &quot;release&quot; }, &quot;action&quot;: &quot;submit&quot; } }
+          },
+          &quot;requests&quot;: {
+            &quot;type&quot;: &quot;DataList&quot;,
+            &quot;props&quot;: {
+              &quot;secondary&quot;: { &quot;field&quot;: &quot;requestedOn&quot;, &quot;format&quot;: &quot;date&quot; },
+              &quot;badge&quot;: &quot;status&quot;,
+              &quot;title&quot;: &quot;Service requests&quot;,
+              &quot;rows&quot;: { &quot;$state&quot;: &quot;/vehicle/serviceRequests&quot; },
+              &quot;primary&quot;: &quot;title&quot;,
+              &quot;empty&quot;: &quot;No service requests yet.&quot;
+            }
+          },
+          &quot;facts&quot;: {
+            &quot;type&quot;: &quot;Grid&quot;,
+            &quot;children&quot;: [&quot;status&quot;, &quot;odometer&quot;, &quot;fuel&quot;, &quot;drive&quot;, &quot;driver&quot;],
+            &quot;props&quot;: { &quot;minWidth&quot;: &quot;narrow&quot; }
+          },
+          &quot;head&quot;: {
+            &quot;type&quot;: &quot;Heading&quot;,
+            &quot;props&quot;: { &quot;text&quot;: { &quot;$state&quot;: &quot;/vehicle/name&quot; }, &quot;subtitle&quot;: { &quot;$state&quot;: &quot;/vehicle/vin&quot; } }
+          },
+          &quot;driver&quot;: {
+            &quot;type&quot;: &quot;Stat&quot;,
+            &quot;props&quot;: { &quot;value&quot;: { &quot;$state&quot;: &quot;/vehicle/driver/name&quot; }, &quot;label&quot;: &quot;Driver&quot; }
+          },
+          &quot;retire&quot;: {
+            &quot;type&quot;: &quot;Form&quot;,
+            &quot;props&quot;: { &quot;submitLabel&quot;: &quot;Retire this vehicle&quot; },
+            &quot;on&quot;: { &quot;submit&quot;: { &quot;params&quot;: { &quot;name&quot;: &quot;retire&quot; }, &quot;action&quot;: &quot;submit&quot; } }
+          },
+          &quot;service&quot;: {
+            &quot;type&quot;: &quot;Link&quot;,
+            &quot;props&quot;: {
+              &quot;params&quot;: { &quot;vehicleId&quot;: { &quot;$state&quot;: &quot;/vehicle/id&quot; } },
+              &quot;screen&quot;: &quot;upkeep.request&quot;,
+              &quot;label&quot;: &quot;Ask for service&quot;
+            }
+          },
+          &quot;vin&quot;: {
+            &quot;type&quot;: &quot;VinCard&quot;,
+            &quot;props&quot;: {
+              &quot;vin&quot;: { &quot;$state&quot;: &quot;/vehicle/vin&quot; },
+              &quot;model&quot;: { &quot;$state&quot;: &quot;/vehicle/model&quot; },
+              &quot;make&quot;: { &quot;$state&quot;: &quot;/vehicle/make&quot; },
+              &quot;year&quot;: { &quot;$state&quot;: &quot;/vehicle/year&quot; }
+            }
+          },
+          &quot;page&quot;: {
+            &quot;type&quot;: &quot;Stack&quot;,
+            &quot;children&quot;: [&quot;head&quot;, &quot;vin&quot;, &quot;facts&quot;, &quot;recalls&quot;, &quot;requests&quot;, &quot;actions&quot;],
+            &quot;props&quot;: { &quot;gap&quot;: &quot;lg&quot; }
+          },
+          &quot;drive&quot;: {
+            &quot;type&quot;: &quot;Stat&quot;,
+            &quot;props&quot;: {
+              &quot;value&quot;: { &quot;$state&quot;: &quot;/vehicle/specs/cylinders&quot; },
+              &quot;label&quot;: &quot;Engine&quot;,
+              &quot;detail&quot;: { &quot;$state&quot;: &quot;/vehicle/specs/drive&quot; }
+            }
+          },
+          &quot;actions&quot;: {
+            &quot;type&quot;: &quot;Stack&quot;,
+            &quot;children&quot;: [&quot;service&quot;, &quot;assign&quot;, &quot;release&quot;, &quot;retire&quot;],
+            &quot;props&quot;: { &quot;direction&quot;: &quot;horizontal&quot; }
+          },
+          &quot;status&quot;: {
+            &quot;type&quot;: &quot;Stat&quot;,
+            &quot;props&quot;: { &quot;value&quot;: { &quot;$state&quot;: &quot;/vehicle/status&quot; }, &quot;label&quot;: &quot;Status&quot; }
+          },
+          &quot;assign&quot;: {
+            &quot;type&quot;: &quot;Link&quot;,
+            &quot;props&quot;: {
+              &quot;params&quot;: { &quot;id&quot;: { &quot;$state&quot;: &quot;/vehicle/id&quot; } },
+              &quot;screen&quot;: &quot;vehicles.assign&quot;,
+              &quot;label&quot;: &quot;Assign a driver&quot;
+            }
+          }
+        },
+        &quot;state&quot;: {
+          &quot;form&quot;: {
+            &quot;id&quot;: { &quot;$state&quot;: &quot;/params/id&quot; },
+            &quot;expectedVersion&quot;: { &quot;$state&quot;: &quot;/vehicle/version&quot; }
+          }
+        }
+      },
+      &quot;data&quot;: {
+        &quot;vehicle&quot;: {
+          &quot;id&quot;: &quot;v1&quot;,
+          &quot;version&quot;: 1,
+          &quot;name&quot;: &quot;2013 Ford F-150&quot;,
+          &quot;vin&quot;: &quot;1FTFW1ET5DFC10312&quot;,
+          &quot;make&quot;: &quot;Ford&quot;,
+          &quot;model&quot;: &quot;F-150&quot;,
+          &quot;year&quot;: 2013,
+          &quot;status&quot;: &quot;active&quot;,
+          &quot;odometer&quot;: 98210,
+          &quot;specs&quot;: {
+            &quot;bodyClass&quot;: &quot;Pickup&quot;,
+            &quot;fuel&quot;: &quot;Gasoline&quot;,
+            &quot;cylinders&quot;: &quot;6&quot;,
+            &quot;drive&quot;: &quot;4WD/4-Wheel Drive/4x4&quot;
+          },
+          &quot;driver&quot;: { &quot;id&quot;: &quot;d1&quot;, &quot;name&quot;: &quot;Lee Carter&quot;, &quot;licenseNumber&quot;: &quot;TX-48210937&quot; },
+          &quot;recalls&quot;: [
+            {
+              &quot;id&quot;: &quot;19V075000&quot;,
+              &quot;title&quot;: &quot;Power train › automatic transmission › control module (tcm/pcm/tecm)&quot;,
+              &quot;component&quot;: &quot;POWER TRAIN:AUTOMATIC TRANSMISSION:CONTROL MODULE (TCM/PCM/TECM)&quot;,
+              &quot;reportedOn&quot;: &quot;2019-02-11&quot;
+            },
+            {
+              &quot;id&quot;: &quot;19V433000&quot;,
+              &quot;title&quot;: &quot;Power train › automatic transmission&quot;,
+              &quot;component&quot;: &quot;POWER TRAIN:AUTOMATIC TRANSMISSION&quot;,
+              &quot;reportedOn&quot;: &quot;2019-06-10&quot;
+            },
+            {
+              &quot;id&quot;: &quot;16V345000&quot;,
+              &quot;title&quot;: &quot;Service brakes, hydraulic › fluid&quot;,
+              &quot;component&quot;: &quot;SERVICE BRAKES, HYDRAULIC:FLUID&quot;,
+              &quot;reportedOn&quot;: &quot;2016-05-24&quot;
+            }
+          ],
+          &quot;serviceRequests&quot;: [{ &quot;id&quot;: &quot;r1&quot;, &quot;title&quot;: &quot;Oil change&quot;, &quot;status&quot;: &quot;done&quot;, &quot;requestedOn&quot;: &quot;2026-11-03&quot; }]
+        }
+      },
+      &quot;problems&quot;: [],
+      &quot;maxAgeSec&quot;: 0,
+      &quot;info&quot;: {
+        &quot;offlineActions&quot;: [],
+        &quot;hash&quot;: &quot;sha256:b3eacef3ef074b4c81c6434507be2e543d064bf5133de54143384a58720fd67d&quot;,
+        &quot;minRenderer&quot;: &quot;1.0.0&quot;,
+        &quot;ms&quot;: 114,
+        &quot;queryMs&quot;: 63,
+        &quot;requestId&quot;: &quot;647f4ee6-e7e6-4746-adbe-2b35e690da48&quot;,
+        &quot;rollout&quot;: false,
+        &quot;status&quot;: &quot;published&quot;
+      }
+    }
+  }
+}</code></pre></section><section id="s11"><h2>11. The website draws the page</h2><p><b>web → browser</b></p><p>The web server has the layout (which components, in what order) and the data. Each <code>{"$state": "/vehicle/name"}</code> in the layout is replaced by that value in the data. It sends finished HTML, so the browser’s network tab shows none of the steps above.</p><h3>Response</h3><pre tabindex="0"><code>200 OK
+content-type: text/html; charset=utf-8
+
+&lt;!DOCTYPE html&gt; … the finished page …</code></pre></section>
+<section id="menu"><h2>Also on this page load: the menu</h2><p>The website makes a second, smaller request for the menu and the signed-in person. It takes the same path to the screen service and needs no team.</p><h3>Request</h3><pre tabindex="0"><code>POST /graphql
+
+query Nav($ctx: ClientContext!) {
+  navigation(ctx: $ctx) {
+    start
+    items
+    {
+      label
+      screen
+    }
+  }
+  me
+  {
+    sub
+    name
+    tenant
+    role
+    permissions
+  }
+}
+
+variables: {
+  &quot;ctx&quot;: {
+    &quot;app&quot;: &quot;garage-web&quot;,
+    &quot;platform&quot;: &quot;web&quot;,
+    &quot;rendererVersion&quot;: &quot;1.1.0&quot;,
+    &quot;locale&quot;: &quot;en-US&quot;,
+    &quot;timeZone&quot;: &quot;UTC&quot;
+  }
+}</code></pre><h3>Response</h3><pre tabindex="0"><code>200 OK
+
+{
+  &quot;data&quot;: {
+    &quot;navigation&quot;: {
+      &quot;start&quot;: &quot;vehicles.list&quot;,
+      &quot;items&quot;: [
+        { &quot;label&quot;: &quot;Vehicles&quot;, &quot;screen&quot;: &quot;vehicles.list&quot; },
+        { &quot;label&quot;: &quot;My vehicle&quot;, &quot;screen&quot;: &quot;vehicles.mine&quot; },
+        { &quot;label&quot;: &quot;Help&quot;, &quot;screen&quot;: &quot;vehicles.help&quot; },
+        { &quot;label&quot;: &quot;Drivers&quot;, &quot;screen&quot;: &quot;drivers.list&quot; },
+        { &quot;label&quot;: &quot;Upkeep&quot;, &quot;screen&quot;: &quot;upkeep.list&quot; },
+        { &quot;label&quot;: &quot;Recalls&quot;, &quot;screen&quot;: &quot;upkeep.recalls&quot; }
+      ]
+    },
+    &quot;me&quot;: {
+      &quot;sub&quot;: &quot;dana&quot;,
+      &quot;name&quot;: &quot;Dana&quot;,
+      &quot;tenant&quot;: &quot;northside&quot;,
+      &quot;role&quot;: &quot;manager&quot;,
+      &quot;permissions&quot;: [
+        &quot;vehicles:read&quot;,
+        &quot;vehicles:write&quot;,
+        &quot;drivers:read&quot;,
+        &quot;drivers:license&quot;,
+        &quot;upkeep:read&quot;,
+        &quot;upkeep:request&quot;,
+        &quot;upkeep:manage&quot;,
+        &quot;studio:view&quot;
+      ]
+    }
+  }
+}</code></pre></section>
+</main></body></html>

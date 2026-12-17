@@ -22,7 +22,7 @@ Open the three repos in the agent, then paste:
 
 ```text
 You are taking over Garage, a proof of concept for server-driven UI with team-owned slices. A gateway
-(Hive Gateway) joins each team's subgraph (Apollo Server on Express). A screen service stores versioned
+(our gateway, with Apollo Router behind it) joins each team's subgraph (Apollo Server on Express). A screen service stores versioned
 JSON screens in a registry (DynamoDB) and fills each from the screen's own GraphQL query. A website
 (Next.js, Tailwind), a phone app (Expo) and a studio draw and edit the same screens. Three repos sit side
 by side: garage-platform (the platform team), garage-vehicles and garage-upkeep (two teams).
