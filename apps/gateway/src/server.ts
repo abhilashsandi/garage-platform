@@ -25,6 +25,10 @@ const narrow = createNarrow(identityUrl);
 // Only the chosen engine is loaded.
 async function createEngine(): Promise<Engine> {
   if (engineName === 'hive') return (await import('./engine-hive.js')).hiveEngine({ source, narrow, jwksUri, origins, production });
+  if (engineName === 'apollo') {
+    const routerUrl = process.env.ROUTER_URL ?? 'http://router:4000/graphql';
+    return (await import('./engine-apollo.js')).apolloEngine({ source, narrow, routerUrl, healthUrl: process.env.ROUTER_HEALTH_URL ?? 'http://router:8088/health', origins });
+  }
   throw new Error(`GATEWAY_ENGINE is "${engineName}". It is hive or apollo.`);
 }
 const engine = await createEngine();
@@ -72,7 +76,9 @@ createServer(async (req, res) => {
   engine.decorate?.(req, res);
   if (req.url === '/health') {
     res.setHeader('content-type', 'application/json');
-    return void res.end(JSON.stringify({ ok: true, service: 'gateway', engine: engineName, graph: engine.hasGraph() }));
+    const ok = engine.healthy?.() ?? true;
+    res.statusCode = ok ? 200 : 503;
+    return void res.end(JSON.stringify({ ok, service: 'gateway', engine: engineName, graph: engine.hasGraph() }));
   }
   if (req.method === 'OPTIONS' || req.url === '/ready' || req.url === '/healthcheck') return void engine.handle(req, res);
   // One span for this call. Its header replaces the caller's, so Hive passes the gateway's own span on to the subgraphs.

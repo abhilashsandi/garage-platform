@@ -58,6 +58,9 @@ jobs:
           if [ -d ../garage-vehicles ] && [ -d ../garage-upkeep ]; then
             node scripts/docker.mjs up
             npm run e2e
+            # The same tests on the other gateway, Apollo Router, until one of the two is chosen.
+            node scripts/docker.mjs up --gateway=apollo
+            npm run e2e
           else
             # Said out loud, in the run's summary and as a warning, so a green check is not read as "the stack was tested".
             echo "::warning title=Stack test NOT run::The team repos could not be cloned. Add the secret TEAM_REPOS_TOKEN to run it."

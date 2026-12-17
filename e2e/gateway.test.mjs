@@ -9,7 +9,6 @@ const GW = process.env.GATEWAY ?? 'http://127.0.0.1:5400/graphql';
 const IDENTITY = process.env.IDENTITY ?? 'http://127.0.0.1:5430';
 const SCREENS = process.env.SCREENS ?? 'http://127.0.0.1:5410';
 const ctx = { app: 'garage-web', platform: 'web', rendererVersion: '1.1.0' };
-const ENGINE = (await (await fetch(new URL('/health', GW))).json()).engine ?? 'hive';
 const SCREEN = 'query($id: ID!, $params: JSON, $ctx: ClientContext!) { screen(id: $id, params: $params, ctx: $ctx) { id data problems { path reason } } }';
 
 const tokens = {};
@@ -112,11 +111,11 @@ describe('the gateway', () => {
     await without('garage-screens-1', async () => {
       await sleep(12_000);
       const r = await gql('dana', '{ vehicles(first: 1) { rows { id } } }');
-      assert.equal(r.body.data?.vehicles.rows.length, 1);
+      assert.equal(r.body.data?.vehicles.rows.length, 1, `got ${r.status} ${JSON.stringify(r.body)}`);
     });
   });
 
-  it('uses a newly published schema within seconds, with no restart', async (t) => {
+  it('uses a newly published schema within seconds, with no restart', async () => {
     const vera = await signIn('vera');
     const registry = (method, path, body) => fetch(`${SCREENS}/registry${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${vera}` }, ...(body && { body: JSON.stringify(body) }) });
     const mine = (await (await registry('GET', '/graph')).json()).subgraphs.find((s) => s.name === 'vehicles');
@@ -125,15 +124,14 @@ describe('the gateway', () => {
     const added = mine.sdl.replace(/type Query \{/, `type Query {\n  ${field}: String @deprecated(reason: "a test")`);
     assert.equal((await registry('PUT', '/graph/vehicles', { sdl: added, url: mine.url })).status, 200);
     try {
-      let answer;
-      for (let i = 0; i < 25 && !(answer?.body.data && field in answer.body.data); i += 1) {
+      // A gateway that does not know the field refuses the query itself, with no "data" at all. Once it knows
+      // it, the query goes to the subgraph (which does not have the field, as it was never deployed there).
+      let learned = false;
+      for (let i = 0; i < 25 && !learned; i += 1) {
         await sleep(1000);
-        answer = await gql('dana', `{ ${field} }`);
+        learned = 'data' in (await gql('dana', `{ ${field} }`)).body;
       }
-      assert.ok(answer.body.data && field in answer.body.data, 'the gateway answers the new field');
-      await t.test('and does not also say that the field does not exist', { todo: ENGINE === 'hive' && 'Hive 3.1.1 keeps checking queries against the old schema until it restarts' }, () => {
-        assert.equal(answer.body.errors, undefined);
-      });
+      assert.ok(learned, 'the gateway sends a query for the new field on');
     } finally {
       assert.equal((await registry('PUT', '/graph/vehicles', { sdl: mine.sdl, url: mine.url })).status, 200);
       await sleep(12_000);

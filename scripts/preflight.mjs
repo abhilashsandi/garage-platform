@@ -47,8 +47,16 @@ export function secretMismatches(dir, dockerfiles = ['Dockerfile'], composeFile 
  * Returns what is wrong, in words, each with what to do. An empty list means the build can go on.
  * `repos` are the folders that build an image: the platform and every team repo.
  */
-export function preflight({ repos, certFile }) {
+export function preflight({ repos, certFile, images = [] }) {
   const problems = [];
+
+  // Images that come from somewhere other than the usual registry: fetch them now, so a blocked address is said
+  // at once rather than after the build.
+  for (const image of images) {
+    if (spawnSync('docker', ['image', 'inspect', image], { encoding: 'utf8' }).status === 0) continue;
+    console.log(`Fetching ${image} ...`);
+    if (spawnSync('docker', ['pull', image], { stdio: 'inherit', timeout: 600000 }).status !== 0) problems.push(`The image ${image} could not be fetched. The network may block its registry. Run without --gateway=apollo, or allow the address.`);
+  }
 
   if (certFile) {
     for (const dir of repos) {
